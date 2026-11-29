@@ -10,6 +10,20 @@ the range was derived from. Luteal makes no diagnosis.
 The app is French-first; English is also shipped. It works entirely offline by
 default, with optional end-to-end encrypted sync.
 
+## Installing and updates
+
+- **F-Droid:** install Luteal from
+  [f-droid.org/packages/fr.luteal.app](https://f-droid.org/packages/fr.luteal.app/);
+  the F-Droid client keeps it up to date.
+- **GitHub Releases:** each release ships the same reproducible APK
+  ([latest release](https://github.com/JoeriKaiser/luteal/releases/latest)).
+  To get updates automatically, add `https://github.com/JoeriKaiser/luteal` to
+  [Obtainium](https://obtainium.imranr.dev/).
+
+Both channels ship the same APK with the same signing key, so you can move
+between F-Droid and Obtainium in place, without uninstalling or losing data.
+Luteal has no built-in updater.
+
 ## Privacy
 
 - Tracking data lives in a local Room database. Nothing leaves the device until
