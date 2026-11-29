@@ -16,8 +16,12 @@ interface SyncStateDao {
     @Query("SELECT * FROM sync_state WHERE dirty = 1")
     suspend fun getDirtyStates(): List<SyncStateEntity>
 
-    /** Every local edit writes a fresh clientRev, so a new value means a new edit. */
-    @Query("SELECT clientRev FROM sync_state WHERE dirty = 1")
+    /**
+     * Every local edit writes a fresh clientRev, so a new value means a new
+     * edit. Rows waiting for the revision clock (`SyncRevisionClock.WAITING_CLOCK`)
+     * cannot be pushed yet and are left out.
+     */
+    @Query("SELECT clientRev FROM sync_state WHERE dirty = 1 AND (lastPushError IS NULL OR lastPushError != 'waiting_clock')")
     fun observeDirtyRevisions(): Flow<List<String>>
 
     @Query("SELECT * FROM sync_state WHERE dirty = 1 AND entityType = :entityType")

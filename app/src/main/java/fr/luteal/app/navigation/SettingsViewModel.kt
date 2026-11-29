@@ -187,7 +187,6 @@ class SettingsViewModel @Inject constructor(
                 authVersion = creds?.authVersion
             )
         }
-        autoSyncCoordinator.reconcile()
     }
     val uiState: StateFlow<SettingsSyncUiState> = combine(
         userRepository.getUserPreferences(),
@@ -288,8 +287,11 @@ class SettingsViewModel @Inject constructor(
             syncDataStore.setBaseUrl(base.ifBlank { null })
             val next = cursorStore.getBaseUrl()
             if (cursorStore.getDatasetAccountId() != null && previous != next) {
-                syncDataStore.setCursor(0)
-                syncScheduler.cancelAndJoin()
+                syncScheduler.cancelAndRunExclusive {
+                    syncDataStore.setCursor(0)
+                    syncDataStore.setAutoSyncPaused(false)
+                }
+                autoSyncCoordinator.reconcile()
             }
         }
     }
@@ -346,6 +348,7 @@ class SettingsViewModel @Inject constructor(
                 registrationState.value = V2RegistrationState.Idle
                 refreshCredentialsSnapshot()
                 syncScheduler.syncNow()
+                autoSyncCoordinator.reconcile()
             }.onFailure { err ->
                 registrationState.value = when (err) {
                     is ForeignAccountRestore -> V2RegistrationState.Error(
@@ -417,12 +420,14 @@ class SettingsViewModel @Inject constructor(
                         savedStateHandle.remove<String>(KEY_UPGRADE_DRAFT_CODE)
                         savedStateHandle.remove<Int>(KEY_UPGRADE_OTHER_DEVICES)
                         refreshCredentialsSnapshot()
+                        autoSyncCoordinator.reconcile()
                         upgradeState.value = AccountUpgradeState.Success(outcome.recordsMigrated)
                     }
                     AccountUpgradeOutcome.AlreadyUpgraded -> {
                         savedStateHandle.remove<String>(KEY_UPGRADE_DRAFT_CODE)
                         savedStateHandle.remove<Int>(KEY_UPGRADE_OTHER_DEVICES)
                         refreshCredentialsSnapshot()
+                        autoSyncCoordinator.reconcile()
                         upgradeState.value = AccountUpgradeState.AlreadyUpgraded
                     }
                     AccountUpgradeOutcome.ConcurrentChangeConflict -> {
@@ -447,6 +452,8 @@ class SettingsViewModel @Inject constructor(
         savedStateHandle.remove<String>(KEY_UPGRADE_DRAFT_CODE)
         savedStateHandle.remove<Int>(KEY_UPGRADE_OTHER_DEVICES)
         upgradeState.value = AccountUpgradeState.Idle
+        // Preparing the upgrade cancelled the periodic job.
+        autoSyncCoordinator.reconcile()
     }
 
     fun seedMockData() {
@@ -489,12 +496,15 @@ class SettingsViewModel @Inject constructor(
 
     fun unlinkSync() {
         viewModelScope.launch {
-            syncScheduler.cancelAndJoin()
-            credentialStore.clearPendingUpgradeCode()
-            credentialStore.clear()
-            recordSealer.invalidate()
-            syncDataStore.setCursor(0)
+            syncScheduler.cancelAndRunExclusive {
+                credentialStore.clearPendingUpgradeCode()
+                credentialStore.clear()
+                recordSealer.invalidate()
+                syncDataStore.setCursor(0)
+                syncDataStore.setAutoSyncPaused(false)
+            }
             refreshCredentialsSnapshot()
+            autoSyncCoordinator.reconcile()
         }
     }
 
@@ -548,6 +558,7 @@ class SettingsViewModel @Inject constructor(
                 )
                 recordSealer.invalidate()
                 syncDataStore.setCursor(0L)
+                syncDataStore.setAutoSyncPaused(false)
                 cursorStore.setDatasetAccountId(result.accountId)
                 cursorStore.setBoundBaseUrl(cursorStore.getBaseUrl())
                 canonicalCode to result
@@ -556,6 +567,7 @@ class SettingsViewModel @Inject constructor(
                 recoveryCodeDraft.value = ""
                 refreshCredentialsSnapshot()
                 syncScheduler.syncNow()
+                autoSyncCoordinator.reconcile()
             }.onFailure { err ->
                 recoveryState.value = when (err) {
                     is AccountCodeV2.InvalidAccountCodeException -> RecoveryState.Error(
@@ -604,11 +616,13 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             wipeState.value = DataWipeState.Loading
             runCatching {
-                syncScheduler.cancelAndJoin()
-                if (!localDataPurgeManager.purgeAllLocalData()) {
-                    error("local erase did not clear every secret")
+                syncScheduler.cancelAndRunExclusive {
+                    if (!localDataPurgeManager.purgeAllLocalData()) {
+                        error("local erase did not clear every secret")
+                    }
                 }
             }.onSuccess {
+                autoSyncCoordinator.reconcile()
                 wipeState.value = DataWipeState.Success
                 notificationScheduler.reconcileAllSchedules()
                 onPurged()

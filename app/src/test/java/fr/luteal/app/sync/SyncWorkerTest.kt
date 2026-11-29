@@ -25,6 +25,8 @@ import fr.luteal.core.network.sync.FakeDailyEntryDao
 import fr.luteal.core.network.sync.FakeSymptomDao
 import fr.luteal.core.network.sync.FakeSyncStateDao
 import fr.luteal.core.network.sync.CycleSyncEngine
+import fr.luteal.core.network.sync.SyncLock
+import fr.luteal.core.model.UserRole
 import fr.luteal.core.network.crypto.RecordSealer
 import fr.luteal.core.network.contract.models.NewDevice
 import fr.luteal.core.network.contract.models.Register201Response
@@ -61,6 +63,12 @@ class SyncWorkerTest {
     private lateinit var syncDataStore: SyncDataStore
 
     private val fixedClock: Clock = Clock.fixed(Instant.ofEpochMilli(1_000L), ZoneOffset.UTC)
+    private val syncLock = SyncLock()
+    private val linkedAccount = SyncCredentials(
+        accountId = "019832e0-6c14-7000-8000-0000000000aa",
+        accountCode = "LTL-8K3FQ-Z2WNT-7HJMC-4XRDB",
+        deviceToken = "ltok_test_token"
+    )
 
     private val registerResponse = Register201Response(
         account = Register201ResponseAccount(
@@ -145,7 +153,8 @@ class SyncWorkerTest {
                     userPreferencesDataStore,
                     syncDataStore,
                     credentialStore,
-                    fixedClock
+                    fixedClock,
+                    syncLock
                 )
             })
         return builder.build() as SyncWorker
@@ -216,6 +225,67 @@ class SyncWorkerTest {
         // The account code survives: recovery stays possible from Settings.
         assertNotNull(creds.credentials)
         assertFalse(syncDataStore.syncPreferencesFlow.first().inProgress)
+        assertTrue(syncDataStore.syncPreferencesFlow.first().autoSyncPaused)
+    }
+
+    @Test
+    fun automaticRunStaysOffWhilePausedByATerminalError() = runTest {
+        syncDataStore.setAutoSyncPaused(true)
+        val api = api(pushError = RuntimeException("sync must not run"))
+        val (engine, _) = buildEngine(api)
+        val worker = buildWorker(engine, credentialStore = FakeCredentialStore(linkedAccount), automatic = true)
+
+        assertTrue(worker.doWork() is ListenableWorker.Result.Success)
+        assertNull(syncDataStore.syncPreferencesFlow.first().lastError)
+        assertNull(syncDataStore.syncPreferencesFlow.first().lastSyncedEpochMillis)
+    }
+
+    @Test
+    fun manualSyncSuccessLiftsThePause() = runTest {
+        syncDataStore.setAutoSyncPaused(true)
+        val (engine, _) = buildEngine(api())
+        val worker = buildWorker(engine)
+
+        assertTrue(worker.doWork() is ListenableWorker.Result.Success)
+        assertFalse(syncDataStore.syncPreferencesFlow.first().autoSyncPaused)
+    }
+
+    @Test
+    fun automaticRunSkipsOnAPartnerDevice() = runTest {
+        userPreferencesDataStore.setUserRole(UserRole.PARTNER_VIEWER.name)
+        val api = api(pushError = RuntimeException("sync must not run"))
+        val (engine, _) = buildEngine(api)
+        val worker = buildWorker(engine, credentialStore = FakeCredentialStore(linkedAccount), automatic = true)
+
+        assertTrue(worker.doWork() is ListenableWorker.Result.Success)
+        assertNull(syncDataStore.syncPreferencesFlow.first().lastError)
+        assertNull(syncDataStore.syncPreferencesFlow.first().lastSyncedEpochMillis)
+    }
+
+    @Test
+    fun automaticRunSkipsWhileAnotherSyncHoldsTheLock() = runTest {
+        val (engine, _) = buildEngine(api())
+        val worker = buildWorker(engine, credentialStore = FakeCredentialStore(linkedAccount), automatic = true)
+        syncDataStore.setInProgress(true)
+        syncLock.mutex.lock()
+        try {
+            assertTrue(worker.doWork() is ListenableWorker.Result.Success)
+            // The other sync owns the flag; the skipped run must not clear it.
+            assertTrue(syncDataStore.syncPreferencesFlow.first().inProgress)
+            assertNull(syncDataStore.syncPreferencesFlow.first().lastSyncedEpochMillis)
+        } finally {
+            syncLock.mutex.unlock()
+        }
+    }
+
+    @Test
+    fun automaticRunWithAnAccountSyncs() = runTest {
+        val (engine, _) = buildEngine(api())
+        val worker = buildWorker(engine, credentialStore = FakeCredentialStore(linkedAccount), automatic = true)
+
+        assertTrue(worker.doWork() is ListenableWorker.Result.Success)
+        assertEquals(1_000L, syncDataStore.syncPreferencesFlow.first().lastSyncedEpochMillis)
+        assertFalse(syncLock.mutex.isLocked)
     }
 
     @Test

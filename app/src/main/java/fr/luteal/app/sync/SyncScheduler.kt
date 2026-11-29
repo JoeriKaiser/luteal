@@ -15,8 +15,10 @@ import androidx.work.workDataOf
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 import dagger.hilt.android.qualifiers.ApplicationContext
+import fr.luteal.core.network.sync.SyncLock
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,26 +28,35 @@ import javax.inject.Singleton
  * blocks the UI: callers just enqueue and observe [fr.luteal.core.data.datastore.SyncDataStore].
  *
  * Automatic runs (app open, local edits, periodic) use their own unique
- * names so they never cancel a manual "Sync now"; [fr.luteal.core.network.sync.SyncLock]
- * serializes the engine when two of them overlap.
+ * names so they never cancel a manual "Sync now"; [SyncLock] serializes the
+ * engine when two of them overlap, and an automatic run that finds it held
+ * simply skips.
  */
 @Singleton
-class SyncScheduler @Inject constructor(
-    @ApplicationContext private val context: Context
+open class SyncScheduler @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val syncLock: SyncLock
 ) {
     companion object {
         /** Background cadence while online sync is on. */
         val PERIODIC_INTERVAL: Duration = Duration.ofHours(12)
 
-        /** Quiet time after the last local edit before pushing it. */
-        val LOCAL_CHANGE_DEBOUNCE: Duration = Duration.ofSeconds(30)
+        /**
+         * Quiet time after the last local edit before pushing it. Long enough
+         * that the push time says little about when the edit was made, which
+         * [fr.luteal.core.network.sync.CycleSyncEngine] already coarsens.
+         */
+        val LOCAL_CHANGE_DEBOUNCE: Duration = Duration.ofMinutes(15)
 
         /** Opening the app again within this window does not sync again. */
         val APP_OPEN_MIN_INTERVAL: Duration = Duration.ofMinutes(5)
 
         internal const val WORK_NAME = "luteal_cycle_sync"
+        internal const val APP_OPEN_WORK_NAME = "luteal_cycle_sync_app_open"
         internal const val LOCAL_CHANGE_WORK_NAME = "luteal_cycle_sync_local_change"
         internal const val PERIODIC_WORK_NAME = "luteal_cycle_sync_periodic"
+
+        private val AUTOMATIC_WORK_NAMES = listOf(APP_OPEN_WORK_NAME, LOCAL_CHANGE_WORK_NAME, PERIODIC_WORK_NAME)
     }
 
     private val workManager: WorkManager
@@ -56,16 +67,16 @@ class SyncScheduler @Inject constructor(
     }
 
     /** Leaves a pending or running sync alone instead of restarting it. */
-    fun syncOnAppOpen() {
+    open fun syncOnAppOpen() {
         workManager.enqueueUniqueWork(
-            WORK_NAME,
+            APP_OPEN_WORK_NAME,
             ExistingWorkPolicy.KEEP,
             oneTimeRequest(automatic = true)
         )
     }
 
     /** REPLACE pushes the delay back, so a burst of edits ends in one sync. */
-    fun syncAfterLocalChange() {
+    open fun syncAfterLocalChange() {
         workManager.enqueueUniqueWork(
             LOCAL_CHANGE_WORK_NAME,
             ExistingWorkPolicy.REPLACE,
@@ -73,7 +84,7 @@ class SyncScheduler @Inject constructor(
         )
     }
 
-    fun schedulePeriodic() {
+    open fun schedulePeriodic() {
         // The first run waits a full interval: app open already covers "now".
         val request = PeriodicWorkRequestBuilder<SyncWorker>(
             PERIODIC_INTERVAL.toMillis(),
@@ -90,20 +101,35 @@ class SyncScheduler @Inject constructor(
         )
     }
 
-    fun cancelAutomatic() {
-        workManager.cancelUniqueWork(PERIODIC_WORK_NAME)
-        workManager.cancelUniqueWork(LOCAL_CHANGE_WORK_NAME)
+    open fun cancelAutomatic() {
+        AUTOMATIC_WORK_NAMES.forEach(workManager::cancelUniqueWork)
     }
 
+    /**
+     * Cancels every sync, manual and automatic, and waits until WorkManager
+     * has recorded each cancellation. The periodic job is cancelled too, so
+     * callers reschedule it through [AutoSyncCoordinator.reconcile].
+     */
     suspend fun cancelAndJoin() {
-        workManager.cancelUniqueWork(LOCAL_CHANGE_WORK_NAME)
-        val operation = workManager.cancelUniqueWork(WORK_NAME)
-        suspendCancellableCoroutine { continuation ->
-            operation.result.addListener(
-                { if (continuation.isActive) continuation.resume(Unit) },
-                Runnable::run
-            )
+        val operations = (listOf(WORK_NAME) + AUTOMATIC_WORK_NAMES).map(workManager::cancelUniqueWork)
+        operations.forEach { operation ->
+            suspendCancellableCoroutine { continuation ->
+                operation.result.addListener(
+                    { if (continuation.isActive) continuation.resume(Unit) },
+                    Runnable::run
+                )
+            }
         }
+    }
+
+    /**
+     * For destructive changes (wipe, unlink, server URL change): cancels all
+     * sync work, then runs [block] while holding [SyncLock], so a worker that
+     * was already inside the engine finishes or unwinds before it starts.
+     */
+    suspend fun <T> cancelAndRunExclusive(block: suspend () -> T): T {
+        cancelAndJoin()
+        return syncLock.mutex.withLock { block() }
     }
 
     private fun oneTimeRequest(

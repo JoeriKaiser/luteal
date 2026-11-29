@@ -8,7 +8,13 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
+import fr.luteal.core.network.sync.SyncLock
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -24,6 +30,7 @@ class SyncSchedulerTest {
 
     private lateinit var context: Context
     private lateinit var scheduler: SyncScheduler
+    private val syncLock = SyncLock()
 
     @Before
     fun setup() {
@@ -32,7 +39,7 @@ class SyncSchedulerTest {
             context,
             Configuration.Builder().setExecutor(SynchronousExecutor()).build()
         )
-        scheduler = SyncScheduler(context)
+        scheduler = SyncScheduler(context, syncLock)
     }
 
     private fun workInfos(name: String): List<WorkInfo> =
@@ -83,13 +90,64 @@ class SyncSchedulerTest {
     }
 
     @Test
-    fun cancelAutomaticStopsPeriodicAndPendingSyncs() {
+    fun appOpenSyncHasItsOwnUniqueWork() {
+        scheduler.syncOnAppOpen()
+        scheduler.syncOnAppOpen()
+
+        assertEquals(1, live(SyncScheduler.APP_OPEN_WORK_NAME).size)
+        assertTrue(live(SyncScheduler.WORK_NAME).isEmpty())
+    }
+
+    @Test
+    fun cancelAutomaticStopsEveryAutomaticSyncButNotTheManualOne() {
+        scheduler.syncNow()
         scheduler.schedulePeriodic()
         scheduler.syncAfterLocalChange()
+        scheduler.syncOnAppOpen()
 
         scheduler.cancelAutomatic()
 
         assertTrue(live(SyncScheduler.PERIODIC_WORK_NAME).isEmpty())
         assertTrue(live(SyncScheduler.LOCAL_CHANGE_WORK_NAME).isEmpty())
+        assertTrue(live(SyncScheduler.APP_OPEN_WORK_NAME).isEmpty())
+        assertEquals(1, live(SyncScheduler.WORK_NAME).size)
+    }
+
+    @Test
+    fun cancelAndJoinCancelsManualAndAutomaticWork() = runTest {
+        scheduler.syncNow()
+        scheduler.schedulePeriodic()
+        scheduler.syncAfterLocalChange()
+        scheduler.syncOnAppOpen()
+
+        scheduler.cancelAndJoin()
+
+        listOf(
+            SyncScheduler.WORK_NAME,
+            SyncScheduler.APP_OPEN_WORK_NAME,
+            SyncScheduler.LOCAL_CHANGE_WORK_NAME,
+            SyncScheduler.PERIODIC_WORK_NAME
+        ).forEach { name ->
+            assertTrue("$name still live", live(name).isEmpty())
+            assertTrue("$name not cancelled", workInfos(name).all { it.state == WorkInfo.State.CANCELLED })
+        }
+    }
+
+    @Test
+    fun exclusiveBlockWaitsForARunningSyncToReleaseTheLock() = runTest {
+        syncLock.mutex.lock()
+        var ran = false
+
+        val exclusive = async(start = CoroutineStart.UNDISPATCHED) {
+            scheduler.cancelAndRunExclusive { ran = true }
+        }
+        repeat(5) { yield() }
+        assertFalse(ran)
+
+        syncLock.mutex.unlock()
+        exclusive.await()
+
+        assertTrue(ran)
+        assertFalse(syncLock.mutex.isLocked)
     }
 }

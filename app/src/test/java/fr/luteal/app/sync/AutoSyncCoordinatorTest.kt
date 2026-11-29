@@ -4,27 +4,37 @@ import fr.luteal.app.sync.AutoSyncCoordinator.Companion.hasNewLocalChange
 import fr.luteal.app.sync.AutoSyncCoordinator.Companion.isAppOpenSyncDue
 import fr.luteal.app.sync.AutoSyncCoordinator.Companion.shouldAutoSync
 import fr.luteal.core.model.SyncMode
+import fr.luteal.core.model.UserRole
 import java.time.Duration
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** The pure decision rules; [AutoSyncCoordinatorFlowTest] covers the wiring. */
 class AutoSyncCoordinatorTest {
 
     private val minInterval = Duration.ofMinutes(5)
     private val now = 10_000_000L
+    private val tracker = UserRole.PRIMARY_TRACKER.name
 
     @Test
-    fun `auto sync needs online mode and a linked account`() {
-        assertTrue(shouldAutoSync(SyncMode.ONLINE_CLOUD.name) { true })
-        assertFalse(shouldAutoSync(SyncMode.ONLINE_CLOUD.name) { false })
-        assertFalse(shouldAutoSync(SyncMode.OFFLINE_LOCAL.name) { true })
-        assertFalse(shouldAutoSync(SyncMode.OFFLINE_LOCAL.name) { false })
+    fun `auto sync needs online mode and a linked account`() = runTest {
+        assertTrue(shouldAutoSync(SyncMode.ONLINE_CLOUD.name, tracker) { true })
+        assertFalse(shouldAutoSync(SyncMode.ONLINE_CLOUD.name, tracker) { false })
+        assertFalse(shouldAutoSync(SyncMode.OFFLINE_LOCAL.name, tracker) { true })
+        assertFalse(shouldAutoSync(SyncMode.OFFLINE_LOCAL.name, tracker) { false })
     }
 
     @Test
-    fun `offline mode does not read credentials`() {
-        assertFalse(shouldAutoSync(SyncMode.OFFLINE_LOCAL.name) { error("credentials read") })
+    fun `a partner device never auto syncs`() = runTest {
+        assertFalse(shouldAutoSync(SyncMode.ONLINE_CLOUD.name, UserRole.PARTNER_VIEWER.name) { true })
+    }
+
+    @Test
+    fun `offline mode and partner devices do not read credentials`() = runTest {
+        assertFalse(shouldAutoSync(SyncMode.OFFLINE_LOCAL.name, tracker) { error("credentials read") })
+        assertFalse(shouldAutoSync(SyncMode.ONLINE_CLOUD.name, UserRole.PARTNER_VIEWER.name) { error("credentials read") })
     }
 
     @Test

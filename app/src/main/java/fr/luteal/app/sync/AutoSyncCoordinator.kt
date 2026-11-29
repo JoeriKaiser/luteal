@@ -1,28 +1,36 @@
 package fr.luteal.app.sync
 
-import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.LifecycleOwner
 import fr.luteal.core.data.datastore.SyncDataStore
 import fr.luteal.core.data.datastore.UserPreferencesDataStore
 import fr.luteal.core.data.local.SyncStateDao
 import fr.luteal.core.model.SyncMode
+import fr.luteal.core.model.UserRole
 import fr.luteal.core.network.auth.SyncCredentialStore
 import java.time.Clock
 import java.time.Duration
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * Triggers sync without the user asking: when the app comes to the
- * foreground, shortly after local edits, and on a periodic schedule. Only
- * active while [SyncMode.ONLINE_CLOUD] is on and an account is linked.
+ * Triggers sync without the user asking: when the app is opened and
+ * unlocked, a while after local edits, and on a periodic schedule. Only
+ * active while [SyncMode.ONLINE_CLOUD] is on, an account is linked, and the
+ * device is not a Duo partner (whose personal change log stays empty).
  * Local edits are detected from the dirty sync envelopes the repositories
  * already write, so the UI write path is untouched.
+ *
+ * Account changes (created, recovered, unlinked, server URL changed) are not
+ * observed: the code making them calls [reconcile] once it is done.
  */
 @Singleton
 class AutoSyncCoordinator @Inject constructor(
@@ -32,77 +40,108 @@ class AutoSyncCoordinator @Inject constructor(
     private val syncStateDao: SyncStateDao,
     private val credentialStore: SyncCredentialStore,
     private val clock: Clock
-) : DefaultLifecycleObserver {
+) {
     private var scope: CoroutineScope? = null
 
     @Volatile
     private var lastAppOpenTriggerMillis: Long? = null
 
-    fun start(scope: CoroutineScope) {
+    /**
+     * @param appInUse true while the app is in the foreground (process-wide,
+     * so rotation does not count) and not behind the app lock.
+     * @param appLockSettle how long [appInUse] must stay true before syncing;
+     * the lock resolves asynchronously on start, so a stale "unlocked" from
+     * the previous session must not trigger a sync.
+     */
+    fun start(
+        scope: CoroutineScope,
+        appInUse: Flow<Boolean>,
+        appLockSettle: Duration = APP_LOCK_SETTLE
+    ) {
         if (this.scope != null) return
         this.scope = scope
 
         // Also covers installs that already had sync on before this existed.
-        // Only a later switch to online syncs right away; launch is left to onStart.
         scope.launch {
-            var initial = true
             userPreferencesDataStore.userPreferencesFlow
-                .map { it.syncMode }
+                .map { it.syncMode to it.userRole }
                 .distinctUntilChanged()
-                .collect {
-                    reconcileNow(syncNow = !initial)
-                    initial = false
-                }
+                .collect { reconcileNow() }
         }
 
         scope.launch {
             var previous: Set<String>? = null
             syncStateDao.observeDirtyRevisions().collect { revisions ->
                 val current = revisions.toSet()
-                // Edits saved before this started collecting only show up as
-                // already pending, so the first emission pushes them too.
-                val changed = previous?.let { hasNewLocalChange(it, current) } ?: current.isNotEmpty()
+                val seen = previous
                 previous = current
-                if (changed && isEnabled()) syncScheduler.syncAfterLocalChange()
+                // The first emission is the state at startup, not an edit.
+                // Edits left pending from before are pushed by the app-open
+                // and periodic runs.
+                if (seen != null && hasNewLocalChange(seen, current) && isTriggerAllowed()) {
+                    syncScheduler.syncAfterLocalChange()
+                }
+            }
+        }
+
+        scope.launch {
+            appInUse.distinctUntilChanged().collectLatest { inUse ->
+                if (!inUse) return@collectLatest
+                delay(appLockSettle.toMillis())
+                syncOnAppOpenIfDue()
             }
         }
     }
 
-    /** Call after the linked account changes (created, restored, unlinked). */
+    /** Schedules or cancels the automatic work to match the current account and mode. */
     fun reconcile() {
-        scope?.launch { reconcileNow(syncNow = true) }
+        scope?.launch { reconcileNow() }
     }
 
-    override fun onStart(owner: LifecycleOwner) {
-        scope?.launch {
-            if (!isEnabled()) return@launch
-            val now = clock.millis()
-            val lastSynced = syncDataStore.syncPreferencesFlow.first().lastSyncedEpochMillis
-            if (isAppOpenSyncDue(now, lastSynced, lastAppOpenTriggerMillis)) {
-                lastAppOpenTriggerMillis = now
-                syncScheduler.syncOnAppOpen()
-            }
+    private suspend fun reconcileNow() {
+        if (isConfigured()) syncScheduler.schedulePeriodic() else syncScheduler.cancelAutomatic()
+    }
+
+    private suspend fun syncOnAppOpenIfDue() {
+        if (!isTriggerAllowed()) return
+        val now = clock.millis()
+        val lastSynced = syncDataStore.syncPreferencesFlow.first().lastSyncedEpochMillis
+        if (isAppOpenSyncDue(now, lastSynced, lastAppOpenTriggerMillis)) {
+            lastAppOpenTriggerMillis = now
+            syncScheduler.syncOnAppOpen()
         }
     }
 
-    private suspend fun reconcileNow(syncNow: Boolean) {
-        if (!isEnabled()) {
-            syncScheduler.cancelAutomatic()
-            return
-        }
-        syncScheduler.schedulePeriodic()
-        if (syncNow) syncScheduler.syncOnAppOpen()
+    private suspend fun isConfigured(): Boolean {
+        val preferences = userPreferencesDataStore.userPreferencesFlow.first()
+        return shouldAutoSync(
+            syncMode = preferences.syncMode,
+            userRole = preferences.userRole,
+            hasAccount = { hasAccount() }
+        )
     }
 
-    private suspend fun isEnabled(): Boolean = shouldAutoSync(
-        syncMode = userPreferencesDataStore.userPreferencesFlow.first().syncMode,
-        hasAccount = { credentialStore.load() != null }
-    )
+    /** A terminal error pauses triggers; the periodic job stays and skips in the worker. */
+    private suspend fun isTriggerAllowed(): Boolean =
+        !syncDataStore.syncPreferencesFlow.first().autoSyncPaused && isConfigured()
+
+    /** Keystore reads can block or throw; neither may reach the application scope. */
+    private suspend fun hasAccount(): Boolean = withContext(Dispatchers.IO) {
+        runCatching { credentialStore.load() != null }.getOrDefault(false)
+    }
 
     internal companion object {
+        val APP_LOCK_SETTLE: Duration = Duration.ofSeconds(2)
+
         /** [hasAccount] is lazy so offline mode never touches the Keystore. */
-        fun shouldAutoSync(syncMode: String, hasAccount: () -> Boolean): Boolean =
-            syncMode == SyncMode.ONLINE_CLOUD.name && hasAccount()
+        suspend fun shouldAutoSync(
+            syncMode: String,
+            userRole: String,
+            hasAccount: suspend () -> Boolean
+        ): Boolean =
+            syncMode == SyncMode.ONLINE_CLOUD.name &&
+                userRole != UserRole.PARTNER_VIEWER.name &&
+                hasAccount()
 
         /**
          * A push only removes revisions, so it never retriggers itself. A
