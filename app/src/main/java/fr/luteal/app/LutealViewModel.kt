@@ -198,11 +198,10 @@ class LutealViewModel @Inject constructor(
     fun completeOnboarding(
         role: UserRole = UserRole.PRIMARY_TRACKER,
         disorderTracking: Map<String, Boolean> = emptyMap(),
-        ageBandId: String? = null,
-        duoEnabled: Boolean = false
+        ageBandId: String? = null
     ) {
         viewModelScope.launch {
-            runCatching { userRepository.completeOnboarding(role, disorderTracking, ageBandId, duoEnabled) }
+            runCatching { userRepository.completeOnboarding(role, disorderTracking, ageBandId) }
                 .onFailure { operationState.update { state -> state.copy(failed = true) } }
         }
     }
@@ -211,12 +210,6 @@ class LutealViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { userRepository.setDuoEnabled(enabled) }
                 .onFailure { operationState.update { state -> state.copy(failed = true) } }
-        }
-    }
-
-    fun dismissDuoMovedNotice() {
-        viewModelScope.launch {
-            runCatching { userRepository.dismissDuoMovedNotice() }
         }
     }
 

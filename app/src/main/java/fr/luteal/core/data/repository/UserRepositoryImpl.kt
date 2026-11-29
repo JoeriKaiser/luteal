@@ -53,15 +53,13 @@ class UserRepositoryImpl @Inject constructor(
     override suspend fun completeOnboarding(
         role: UserRole,
         disorderTracking: Map<String, Boolean>,
-        ageBandId: String?,
-        duoEnabled: Boolean
+        ageBandId: String?
     ) {
         updateUserRole(role)
         for ((disorderId, enabled) in disorderTracking) {
             userPreferencesDataStore.setDisorderTracking(disorderId, enabled)
         }
         userPreferencesDataStore.setAgeBand(ageBandId)
-        userPreferencesDataStore.setDuoEnabled(duoEnabled || role == UserRole.PARTNER_VIEWER)
         userPreferencesDataStore.setCompletedOnboarding(true)
     }
 
@@ -91,10 +89,6 @@ class UserRepositoryImpl @Inject constructor(
 
     override suspend fun setDuoEnabled(enabled: Boolean) {
         userPreferencesDataStore.setDuoEnabled(enabled)
-    }
-
-    override suspend fun dismissDuoMovedNotice() {
-        userPreferencesDataStore.dismissDuoMovedNotice()
     }
 
     override suspend fun setCouplePairing(pairingCode: String?, partnerName: String?) {

@@ -242,8 +242,7 @@ class SettingsViewModel @Inject constructor(
             notificationCustomTitle = preferences.notificationCustomTitle,
             notificationCustomBody = preferences.notificationCustomBody,
             temperatureUnit = preferences.temperatureUnit,
-            isDuoEnabled = preferences.duoEnabled == true,
-            hasDuoLink = duoKeyStore.hasLinkKeys()
+            isDuoEnabled = preferences.duoEnabled
         )
     }.stateIn(
         scope = viewModelScope,
@@ -271,10 +270,40 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    private val _showDuoDisableConfirmation = MutableStateFlow(false)
+
+    /** Set while the user is asked to confirm hiding the tab of a live Duo. */
+    val showDuoDisableConfirmation: StateFlow<Boolean> = _showDuoDisableConfirmation.asStateFlow()
+
+    /**
+     * The link keys are read when the switch is flipped rather than cached in
+     * [uiState], so pairing or revoking just before still counts. A failed
+     * read is treated as linked: asking once too often beats a silent hide.
+     */
     fun setDuoEnabled(enabled: Boolean) {
         viewModelScope.launch {
+            if (!enabled) {
+                val hasDuoLink = withContext(Dispatchers.IO) {
+                    runCatching { duoKeyStore.hasLinkKeys() }.getOrDefault(true)
+                }
+                if (hasDuoLink) {
+                    _showDuoDisableConfirmation.value = true
+                    return@launch
+                }
+            }
             userRepository.setDuoEnabled(enabled)
         }
+    }
+
+    fun confirmDuoDisable() {
+        _showDuoDisableConfirmation.value = false
+        viewModelScope.launch {
+            userRepository.setDuoEnabled(false)
+        }
+    }
+
+    fun dismissDuoDisable() {
+        _showDuoDisableConfirmation.value = false
     }
 
     fun setTemperatureUnit(unit: String) {
@@ -1012,9 +1041,7 @@ data class SettingsSyncUiState(
     val notificationCustomTitle: String = "",
     val notificationCustomBody: String = "",
     val temperatureUnit: String = "CELSIUS",
-    val isDuoEnabled: Boolean = false,
-    /** A link key is stored locally, so hiding the tab leaves a live Duo behind. */
-    val hasDuoLink: Boolean = false
+    val isDuoEnabled: Boolean = true
 )
 
 /** Text drafts held together so [combine] stays within its five-flow limit. */

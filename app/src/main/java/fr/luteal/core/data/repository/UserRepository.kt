@@ -17,8 +17,7 @@ interface UserRepository {
     suspend fun completeOnboarding(
         role: UserRole,
         disorderTracking: Map<String, Boolean>,
-        ageBandId: String? = null,
-        duoEnabled: Boolean = false
+        ageBandId: String? = null
     )
 
     /**
@@ -39,5 +38,4 @@ interface UserRepository {
 
     /** Shows or hides the Duo tab. Links and grants are left untouched. */
     suspend fun setDuoEnabled(enabled: Boolean) = Unit
-    suspend fun dismissDuoMovedNotice() = Unit
 }

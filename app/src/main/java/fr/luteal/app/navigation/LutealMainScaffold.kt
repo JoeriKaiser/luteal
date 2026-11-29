@@ -67,7 +67,7 @@ fun LutealMainScaffold(
     val context = LocalContext.current
     val saveError = stringResource(R.string.save_error)
     val saveSuccess = stringResource(R.string.save_success_local)
-    val isDuoEnabled = uiState.preferences.duoEnabled == true
+    val isDuoEnabled = uiState.preferences.duoEnabled
     val destinations = visibleDestinations(isDuoEnabled)
     val currentDestination = selectedDestination.takeIf { it in destinations } ?: LutealDestination.TODAY
 
@@ -125,8 +125,8 @@ fun LutealMainScaffold(
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { }
     } else if (!uiState.preferences.hasCompletedOnboarding) {
         OnboardingScreen(
-            onComplete = { role, focusMap, ageBandId, duoEnabled ->
-                viewModel.completeOnboarding(role, focusMap, ageBandId, duoEnabled)
+            onComplete = { role, focusMap, ageBandId ->
+                viewModel.completeOnboarding(role, focusMap, ageBandId)
             }
         )
     } else {
@@ -161,12 +161,7 @@ fun LutealMainScaffold(
                                     editorRequest = EditorRequest(uiState.today, startPeriodIntent = false)
                                 },
                                 onBackfillCycle = { showBackfillDialog = true },
-                                onTogglePillTakenToday = viewModel::setPillTakenToday,
-                                onEnableDuo = {
-                                    viewModel.setDuoEnabled(true)
-                                    selectedDestination = LutealDestination.DUO
-                                },
-                                onDismissDuoMovedNotice = viewModel::dismissDuoMovedNotice
+                                onTogglePillTakenToday = viewModel::setPillTakenToday
                             )
                             LutealDestination.JOURNAL -> JournalScreen(
                                 state = uiState,

@@ -103,6 +103,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val syncState by viewModel.uiState.collectAsState()
+    val showDuoDisableConfirmation by viewModel.showDuoDisableConfirmation.collectAsState()
     val context = LocalContext.current
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -321,8 +322,10 @@ fun SettingsScreen(
 
         DuoSettingsCard(
             isDuoEnabled = syncState.isDuoEnabled,
-            hasDuoLink = syncState.hasDuoLink,
-            onSetDuoEnabled = viewModel::setDuoEnabled
+            showDisableDialog = showDuoDisableConfirmation,
+            onSetDuoEnabled = viewModel::setDuoEnabled,
+            onConfirmDisable = viewModel::confirmDuoDisable,
+            onDismissDisable = viewModel::dismissDuoDisable
         )
         if (BuildConfig.DEBUG) {
             TestDataCard(
@@ -1581,16 +1584,16 @@ private fun ClearAllDataDialog(
 
 /**
  * Hiding the tab never touches the link, so someone still in a Duo is told
- * their partner keeps seeing what they share before the tab disappears.
+ * the link stays active before the tab disappears.
  */
 @Composable
 private fun DuoSettingsCard(
     isDuoEnabled: Boolean,
-    hasDuoLink: Boolean,
-    onSetDuoEnabled: (Boolean) -> Unit
+    showDisableDialog: Boolean,
+    onSetDuoEnabled: (Boolean) -> Unit,
+    onConfirmDisable: () -> Unit,
+    onDismissDisable: () -> Unit
 ) {
-    var showDisableDialog by remember { mutableStateOf(false) }
-
     Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.xs)) {
         SettingsSectionHeader(title = stringResource(R.string.duo_title))
 
@@ -1599,31 +1602,23 @@ private fun DuoSettingsCard(
                 title = stringResource(R.string.settings_duo_enabled_title),
                 description = stringResource(R.string.settings_duo_enabled_body),
                 checked = isDuoEnabled,
-                onCheckedChange = { enabled ->
-                    if (!enabled && hasDuoLink) showDisableDialog = true
-                    else onSetDuoEnabled(enabled)
-                }
+                onCheckedChange = onSetDuoEnabled
             )
         }
     }
 
     if (showDisableDialog) {
         AlertDialog(
-            onDismissRequest = { showDisableDialog = false },
+            onDismissRequest = onDismissDisable,
             title = { Text(stringResource(R.string.settings_duo_disable_dialog_title)) },
             text = { Text(stringResource(R.string.settings_duo_disable_dialog_body)) },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDisableDialog = false
-                        onSetDuoEnabled(false)
-                    }
-                ) {
+                TextButton(onClick = onConfirmDisable) {
                     Text(stringResource(R.string.settings_duo_disable_dialog_confirm))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDisableDialog = false }) {
+                TextButton(onClick = onDismissDisable) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
