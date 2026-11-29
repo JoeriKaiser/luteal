@@ -20,6 +20,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -1817,20 +1818,31 @@ private fun SyncCard(
 
         LutealCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)) {
-                Text(
-                    text = stringResource(R.string.settings_sync_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Text(
-                    text = stringResource(
-                        if (isLegacyV1) R.string.sync_transport_notice
-                        else R.string.sync_transport_notice_v2
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                // Open while sync is off, so the notice is read before turning it
+                // on; folded away once sync is running.
+                var detailsExpanded by rememberSaveable(state.onlineSyncEnabled) {
+                    mutableStateOf(!state.onlineSyncEnabled)
+                }
+                SettingsDisclosure(
+                    title = stringResource(R.string.settings_sync_details_title),
+                    summary = stringResource(R.string.settings_sync_details_summary),
+                    expanded = detailsExpanded,
+                    onExpandedChange = { detailsExpanded = it }
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_sync_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = stringResource(
+                            if (isLegacyV1) R.string.sync_transport_notice
+                            else R.string.sync_transport_notice_v2
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
                 OnlineSyncToggle(
                     enabled = state.onlineSyncEnabled,
@@ -2412,17 +2424,61 @@ private fun formatSyncInstant(epochMillis: Long, locale: Locale): String {
 @Composable
 internal fun PrivacyDetailsCard() {
     var expanded by rememberSaveable { mutableStateOf(false) }
+
+    LutealCard(modifier = Modifier.fillMaxWidth()) {
+        SettingsDisclosure(
+            title = stringResource(R.string.settings_privacy_details_title),
+            summary = stringResource(R.string.settings_privacy_details_summary),
+            expanded = expanded,
+            onExpandedChange = { expanded = it }
+        ) {
+            SettingsInformationRow(
+                icon = Icons.Rounded.PhoneAndroid,
+                title = stringResource(R.string.settings_storage_title),
+                body = stringResource(R.string.settings_storage_body)
+            )
+            SettingsInformationRow(
+                icon = Icons.Rounded.Shield,
+                title = stringResource(R.string.settings_backup_title),
+                body = stringResource(R.string.settings_backup_body)
+            )
+            SettingsInformationRow(
+                icon = Icons.Rounded.VisibilityOff,
+                title = stringResource(R.string.settings_widgets_privacy_title),
+                body = stringResource(R.string.widget_privacy_notice)
+            )
+            SettingsInformationRow(
+                icon = Icons.Rounded.HealthAndSafety,
+                title = stringResource(R.string.settings_health_data_notice_title),
+                body = stringResource(R.string.settings_health_data_notice_body)
+            )
+        }
+    }
+}
+
+/**
+ * A title and one-line summary that open into longer explanatory text, for
+ * Settings blocks that are worth reading once but not every visit.
+ */
+@Composable
+internal fun SettingsDisclosure(
+    title: String,
+    summary: String,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
     val reducedMotion = LocalReducedMotion.current
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = tween(durationMillis = 150, easing = EaseOut),
-        label = "privacy_details_rotation"
+        label = "settings_disclosure_rotation"
     )
     val stateLabel = stringResource(
         if (expanded) R.string.settings_privacy_details_expanded else R.string.settings_privacy_details_collapsed
     )
 
-    LutealCard(modifier = Modifier.fillMaxWidth()) {
+    Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2432,19 +2488,16 @@ internal fun PrivacyDetailsCard() {
                     onClickLabel = stringResource(
                         if (expanded) R.string.settings_privacy_details_hide else R.string.settings_privacy_details_show
                     ),
-                    onClick = { expanded = !expanded }
+                    onClick = { onExpandedChange(!expanded) }
                 )
                 .semantics { stateDescription = stateLabel },
             horizontalArrangement = Arrangement.spacedBy(LutealSpacing.md),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(text = title, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = stringResource(R.string.settings_privacy_details_title),
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Text(
-                    text = stringResource(R.string.settings_privacy_details_summary),
+                    text = summary,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2467,26 +2520,7 @@ internal fun PrivacyDetailsCard() {
                 verticalArrangement = Arrangement.spacedBy(LutealSpacing.md)
             ) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                SettingsInformationRow(
-                    icon = Icons.Rounded.PhoneAndroid,
-                    title = stringResource(R.string.settings_storage_title),
-                    body = stringResource(R.string.settings_storage_body)
-                )
-                SettingsInformationRow(
-                    icon = Icons.Rounded.Shield,
-                    title = stringResource(R.string.settings_backup_title),
-                    body = stringResource(R.string.settings_backup_body)
-                )
-                SettingsInformationRow(
-                    icon = Icons.Rounded.VisibilityOff,
-                    title = stringResource(R.string.settings_widgets_privacy_title),
-                    body = stringResource(R.string.widget_privacy_notice)
-                )
-                SettingsInformationRow(
-                    icon = Icons.Rounded.HealthAndSafety,
-                    title = stringResource(R.string.settings_health_data_notice_title),
-                    body = stringResource(R.string.settings_health_data_notice_body)
-                )
+                content()
             }
         }
     }
