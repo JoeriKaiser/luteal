@@ -85,7 +85,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import fr.luteal.app.BuildConfig
@@ -2411,7 +2410,7 @@ private fun formatSyncInstant(epochMillis: Long, locale: Locale): String {
 
 
 @Composable
-private fun PrivacyDetailsCard() {
+internal fun PrivacyDetailsCard() {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val reducedMotion = LocalReducedMotion.current
     val chevronRotation by animateFloatAsState(
@@ -2424,73 +2423,70 @@ private fun PrivacyDetailsCard() {
     )
 
     LutealCard(modifier = Modifier.fillMaxWidth()) {
-        Column {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = stringResource(
-                            if (expanded) R.string.settings_privacy_details_hide else R.string.settings_privacy_details_show
-                        ),
-                        onClick = { expanded = !expanded }
-                    )
-                    .semantics { stateDescription = stateLabel },
-                horizontalArrangement = Arrangement.spacedBy(LutealSpacing.md),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = stringResource(R.string.settings_privacy_details_title),
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_privacy_details_summary),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Icon(
-                    imageVector = Icons.Rounded.ExpandMore,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.rotate(if (reducedMotion) (if (expanded) 180f else 0f) else chevronRotation)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = stringResource(
+                        if (expanded) R.string.settings_privacy_details_hide else R.string.settings_privacy_details_show
+                    ),
+                    onClick = { expanded = !expanded }
+                )
+                .semantics { stateDescription = stateLabel },
+            horizontalArrangement = Arrangement.spacedBy(LutealSpacing.md),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_privacy_details_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = stringResource(R.string.settings_privacy_details_summary),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            Icon(
+                imageVector = Icons.Rounded.ExpandMore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.rotate(if (reducedMotion) (if (expanded) 180f else 0f) else chevronRotation)
+            )
+        }
 
-            AnimatedVisibility(
-                visible = expanded,
-                enter = if (reducedMotion) EnterTransition.None else expandVertically() + fadeIn(),
-                exit = if (reducedMotion) ExitTransition.None else shrinkVertically() + fadeOut()
+        AnimatedVisibility(
+            visible = expanded,
+            enter = if (reducedMotion) EnterTransition.None else expandVertically() + fadeIn(),
+            exit = if (reducedMotion) ExitTransition.None else shrinkVertically() + fadeOut()
+        ) {
+            Column(
+                modifier = Modifier.padding(top = LutealSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(LutealSpacing.md)
             ) {
-                Column(
-                    modifier = Modifier.padding(top = LutealSpacing.md),
-                    verticalArrangement = Arrangement.spacedBy(LutealSpacing.md)
-                ) {
-                    SettingsInformationRow(
-                        icon = Icons.Rounded.PhoneAndroid,
-                        title = stringResource(R.string.settings_storage_title),
-                        body = stringResource(R.string.settings_storage_body)
-                    )
-                    SettingsInformationRow(
-                        icon = Icons.Rounded.Shield,
-                        title = stringResource(R.string.settings_backup_title),
-                        body = stringResource(R.string.settings_backup_body)
-                    )
-                    SettingsInformationRow(
-                        icon = Icons.Rounded.VisibilityOff,
-                        title = stringResource(R.string.settings_widgets_privacy_title),
-                        body = stringResource(R.string.widget_privacy_notice)
-                    )
-                    SettingsInformationRow(
-                        icon = Icons.Rounded.HealthAndSafety,
-                        title = stringResource(R.string.settings_health_data_notice_title),
-                        body = stringResource(R.string.settings_health_data_notice_body)
-                    )
-                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SettingsInformationRow(
+                    icon = Icons.Rounded.PhoneAndroid,
+                    title = stringResource(R.string.settings_storage_title),
+                    body = stringResource(R.string.settings_storage_body)
+                )
+                SettingsInformationRow(
+                    icon = Icons.Rounded.Shield,
+                    title = stringResource(R.string.settings_backup_title),
+                    body = stringResource(R.string.settings_backup_body)
+                )
+                SettingsInformationRow(
+                    icon = Icons.Rounded.VisibilityOff,
+                    title = stringResource(R.string.settings_widgets_privacy_title),
+                    body = stringResource(R.string.widget_privacy_notice)
+                )
+                SettingsInformationRow(
+                    icon = Icons.Rounded.HealthAndSafety,
+                    title = stringResource(R.string.settings_health_data_notice_title),
+                    body = stringResource(R.string.settings_health_data_notice_body)
+                )
             }
         }
     }

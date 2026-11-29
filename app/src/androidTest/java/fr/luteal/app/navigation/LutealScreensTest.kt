@@ -288,6 +288,30 @@ class LutealScreensTest {
         composeRule.onNodeWithText(string(R.string.nav_duo)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.nav_settings)).assertIsDisplayed()
     }
+    @Test
+    fun privacyDetailsStayCollapsedUntilTheRowIsOpened() {
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, fontScale = 2f)
+            ) {
+                LutealTheme(darkTheme = false) {
+                    PrivacyDetailsCard()
+                }
+            }
+        }
+
+        composeRule.onNodeWithText(string(R.string.settings_privacy_details_summary)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.settings_storage_title)).assertDoesNotExist()
+
+        composeRule.onNodeWithText(string(R.string.settings_privacy_details_title)).performClick()
+        composeRule.onNodeWithText(string(R.string.settings_storage_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.settings_health_data_notice_title)).assertExists()
+
+        composeRule.onNodeWithText(string(R.string.settings_privacy_details_title)).performClick()
+        composeRule.onNodeWithText(string(R.string.settings_storage_title)).assertDoesNotExist()
+    }
+
     // DuoScreen now uses hiltViewModel() internally and requires a Hilt
     // integration test setup; the former local-state toggle test is removed.
 }
