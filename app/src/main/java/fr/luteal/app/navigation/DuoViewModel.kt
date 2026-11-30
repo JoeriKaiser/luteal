@@ -46,7 +46,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.Instant
 import javax.inject.Inject
@@ -151,6 +153,10 @@ class DuoViewModel @Inject constructor(
 
     private fun discoverLinks() {
         viewModelScope.launch {
+            // Read before the request so a key saved while it is in flight
+            // (a new invitation) is never mistaken for an orphan.
+            val storedLinkIds = runCatching { withContext(Dispatchers.IO) { duoKeyStore.linkIds() } }
+                .getOrDefault(emptySet())
             runCatching { duoRepository.listLinks() }
                 .onSuccess { response ->
                     val pending = response.links.firstOrNull {
@@ -158,6 +164,16 @@ class DuoViewModel @Inject constructor(
                     }
                     val active = response.links.firstOrNull {
                         it.status == DuoLink.Status.ACTIVE
+                    }
+                    // A link revoked from the other device ends here without
+                    // revokeLink() running locally, so its key is dropped now.
+                    val liveLinkIds = response.links
+                        .filter { it.status == DuoLink.Status.ACTIVE || it.status == DuoLink.Status.PENDING }
+                        .map { it.id.toString() }
+                        .toSet()
+                    val orphanedLinkIds = storedLinkIds - liveLinkIds
+                    if (orphanedLinkIds.isNotEmpty()) {
+                        runCatching { withContext(Dispatchers.IO) { orphanedLinkIds.forEach(duoKeyStore::remove) } }
                     }
                     if (active != null) {
                         runCatching { duoRepository.duoView() }

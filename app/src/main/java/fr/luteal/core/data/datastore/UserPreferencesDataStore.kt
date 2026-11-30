@@ -42,6 +42,8 @@ data class UserPreferences(
     /** Optional; null means the user did not declare one. */
     val ageBand: String? = null,
     val couplePairingCode: String? = null,
+    /** Whether the Duo tab is shown. On by default; hiding it keeps links and grants. */
+    val duoEnabled: Boolean = true,
     val duoSharing: DuoSharingPreferences = DuoSharingPreferences(),
     val isAppLockEnabled: Boolean = false,
     val isBiometricEnabled: Boolean = false,
@@ -135,6 +137,7 @@ class UserPreferencesDataStore @Inject constructor(
         val TRACK_THYROID = booleanPreferencesKey("track_thyroid")
         val AGE_BAND = stringPreferencesKey("age_band")
         val COUPLE_PAIRING_CODE = stringPreferencesKey("couple_pairing_code")
+        val DUO_ENABLED = booleanPreferencesKey("duo_enabled")
         val SHARE_CYCLE_DAY = booleanPreferencesKey("share_cycle_day")
         val SHARE_PERIOD_ESTIMATE = booleanPreferencesKey("share_period_estimate")
         val SHARE_MOOD = booleanPreferencesKey("share_mood")
@@ -190,6 +193,7 @@ class UserPreferencesDataStore @Inject constructor(
                 trackThyroid = preferences[TRACK_THYROID] ?: false,
                 ageBand = preferences[AGE_BAND],
                 couplePairingCode = preferences[COUPLE_PAIRING_CODE],
+                duoEnabled = preferences[DUO_ENABLED] ?: true,
                 duoSharing = DuoSharingPreferences(
                     // All off by default: sharing is opt-in and the server is
                     // the source of truth for grants. These keys mirror the
@@ -266,6 +270,8 @@ class UserPreferencesDataStore @Inject constructor(
         if (code == null) preferences.remove(COUPLE_PAIRING_CODE)
         else preferences[COUPLE_PAIRING_CODE] = code
     }
+
+    suspend fun setDuoEnabled(enabled: Boolean) = edit { it[DUO_ENABLED] = enabled }
 
 
     suspend fun setAppLockEnabled(enabled: Boolean) = edit { it[IS_APP_LOCK_ENABLED] = enabled }

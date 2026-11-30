@@ -206,6 +206,13 @@ class LutealViewModel @Inject constructor(
         }
     }
 
+    fun setDuoEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            runCatching { userRepository.setDuoEnabled(enabled) }
+                .onFailure { operationState.update { state -> state.copy(failed = true) } }
+        }
+    }
+
     fun addBackfilledCycle(startDate: LocalDate) {
         viewModelScope.launch {
             operationState.update { it.copy(failed = false) }

@@ -103,6 +103,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val syncState by viewModel.uiState.collectAsState()
+    val showDuoDisableConfirmation by viewModel.showDuoDisableConfirmation.collectAsState()
     val context = LocalContext.current
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -317,6 +318,14 @@ fun SettingsScreen(
             state = syncState.upgradeState,
             onConfirm = viewModel::confirmAccountUpgrade,
             onDismiss = viewModel::dismissAccountUpgrade
+        )
+
+        DuoSettingsCard(
+            isDuoEnabled = syncState.isDuoEnabled,
+            showDisableDialog = showDuoDisableConfirmation,
+            onSetDuoEnabled = viewModel::setDuoEnabled,
+            onConfirmDisable = viewModel::confirmDuoDisable,
+            onDismissDisable = viewModel::dismissDuoDisable
         )
         if (BuildConfig.DEBUG) {
             TestDataCard(
@@ -1571,6 +1580,50 @@ private fun ClearAllDataDialog(
             }
         }
     )
+}
+
+/**
+ * Hiding the tab never touches the link, so someone still in a Duo is told
+ * the link stays active before the tab disappears.
+ */
+@Composable
+private fun DuoSettingsCard(
+    isDuoEnabled: Boolean,
+    showDisableDialog: Boolean,
+    onSetDuoEnabled: (Boolean) -> Unit,
+    onConfirmDisable: () -> Unit,
+    onDismissDisable: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.xs)) {
+        SettingsSectionHeader(title = stringResource(R.string.duo_title))
+
+        LutealCard(modifier = Modifier.fillMaxWidth()) {
+            LutealToggleRow(
+                title = stringResource(R.string.settings_duo_enabled_title),
+                description = stringResource(R.string.settings_duo_enabled_body),
+                checked = isDuoEnabled,
+                onCheckedChange = onSetDuoEnabled
+            )
+        }
+    }
+
+    if (showDisableDialog) {
+        AlertDialog(
+            onDismissRequest = onDismissDisable,
+            title = { Text(stringResource(R.string.settings_duo_disable_dialog_title)) },
+            text = { Text(stringResource(R.string.settings_duo_disable_dialog_body)) },
+            confirmButton = {
+                TextButton(onClick = onConfirmDisable) {
+                    Text(stringResource(R.string.settings_duo_disable_dialog_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissDisable) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
 }
 
 @Composable

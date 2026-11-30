@@ -36,6 +36,12 @@ open class DuoKeyStore @Inject constructor(
     open fun load(linkId: String): ByteArray? =
         store.get(linkId)?.let { runCatching { DuoCrypto.decodeKey(it) }.getOrNull() }
 
+    /** Ids of the links that have a key stored on this device. */
+    open fun linkIds(): Set<String> = store.keys()
+
+    /** True while at least one link key is stored, i.e. the device is in a Duo. */
+    open fun hasLinkKeys(): Boolean = linkIds().isNotEmpty()
+
     open fun remove(linkId: String) {
         store.remove(linkId)
     }

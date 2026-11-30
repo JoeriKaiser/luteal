@@ -233,6 +233,11 @@
     <string name="duo_preview_body">This preview shows only the categories you allowed. No data is sent.</string>
     <string name="duo_error_invalid_pairing_link">Incomplete sharing link. Paste the full link provided by your partner.</string>
     <string name="duo_private_notes_never_shared">Private notes are never included in Duo sharing.</string>
+    <string name="settings_duo_enabled_title">Show the Duo tab</string>
+    <string name="settings_duo_enabled_body">Duo connects two people so one can share parts of their cycle with the other. Turning this off only hides the tab: the Duo link and what is shared stay as they are.</string>
+    <string name="settings_duo_disable_dialog_title">Hide the Duo tab?</string>
+    <string name="settings_duo_disable_dialog_body">This device is still in a Duo. Hiding the tab does not revoke the link, so sharing continues as before. To end the Duo, revoke the link in the Duo tab first.</string>
+    <string name="settings_duo_disable_dialog_confirm">Hide tab</string>
 
     <string name="settings_title">Settings</string>
     <string name="settings_subtitle">Control how Luteal works locally and how it handles your privacy.</string>

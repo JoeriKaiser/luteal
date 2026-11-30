@@ -235,6 +235,11 @@
     <string name="duo_preview_body">Cet aperçu montre seulement les catégories autorisées. Aucune donnée n’est transmise.</string>
     <string name="duo_error_invalid_pairing_link">Lien de partage incomplet. Collez le lien complet fourni par votre partenaire.</string>
     <string name="duo_private_notes_never_shared">Les notes privées ne sont jamais incluses dans le partage Duo.</string>
+    <string name="settings_duo_enabled_title">Afficher l’onglet Duo</string>
+    <string name="settings_duo_enabled_body">Duo relie deux personnes pour que l’une partage une partie de son cycle avec l’autre. Le désactiver masque seulement l’onglet&#160;: le lien Duo et ce qui est partagé ne changent pas.</string>
+    <string name="settings_duo_disable_dialog_title">Masquer l’onglet Duo&#160;?</string>
+    <string name="settings_duo_disable_dialog_body">Cet appareil est toujours en Duo. Masquer l’onglet ne révoque pas le lien&#160;: le partage continue comme avant. Pour mettre fin au Duo, révoquez d’abord le lien dans l’onglet Duo.</string>
+    <string name="settings_duo_disable_dialog_confirm">Masquer l’onglet</string>
 
     <string name="settings_title">Réglages</string>
     <string name="settings_subtitle">Contrôlez le fonctionnement local et la confidentialité de Luteal.</string>

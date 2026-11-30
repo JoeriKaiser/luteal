@@ -389,6 +389,7 @@ class DataImportManager @Inject constructor(
                     userPreferencesDataStore.setDisorderTracking("perimenopause", prefs.trackPerimenopause)
                     userPreferencesDataStore.setDisorderTracking("thyroid", prefs.trackThyroid)
                     userPreferencesDataStore.setAgeBand(prefs.ageBand)
+                    userPreferencesDataStore.setDuoEnabled(prefs.isDuoEnabled)
                     userPreferencesDataStore.setTemperatureUnit(prefs.temperatureUnit)
                     userPreferencesDataStore.setPillRegimenEnabled(prefs.isPillRegimenEnabled)
                     userPreferencesDataStore.setPillActiveDays(prefs.pillActiveDays)

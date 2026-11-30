@@ -35,4 +35,7 @@ interface UserRepository {
     suspend fun setPillTakenOnDate(date: String, taken: Boolean) = Unit
     suspend fun setDuoPartnerPillReminderEnabled(enabled: Boolean) = Unit
     suspend fun setDuoPartnerPillTakenAlertEnabled(enabled: Boolean) = Unit
+
+    /** Shows or hides the Duo tab. Links and grants are left untouched. */
+    suspend fun setDuoEnabled(enabled: Boolean) = Unit
 }

@@ -235,6 +235,11 @@
     <string name="duo_preview_body">Esta vista previa solo muestra las categorías que has permitido. No se envía ningún dato.</string>
     <string name="duo_error_invalid_pairing_link">Enlace para compartir incompleto. Pega el enlace completo que te ha dado tu pareja.</string>
     <string name="duo_private_notes_never_shared">Las notas privadas nunca se incluyen en lo que compartes en Duo.</string>
+    <string name="settings_duo_enabled_title">Mostrar la pestaña Duo</string>
+    <string name="settings_duo_enabled_body">Duo conecta a dos personas para que una comparta parte de su ciclo con la otra. Desactivarlo solo oculta la pestaña: el vínculo Duo y lo que se comparte no cambian.</string>
+    <string name="settings_duo_disable_dialog_title">¿Ocultar la pestaña Duo?</string>
+    <string name="settings_duo_disable_dialog_body">Este dispositivo sigue en un Duo. Ocultar la pestaña no revoca el vínculo, así que se sigue compartiendo como hasta ahora. Para terminar el Duo, revoca antes el vínculo en la pestaña Duo.</string>
+    <string name="settings_duo_disable_dialog_confirm">Ocultar pestaña</string>
 
     <string name="settings_title">Ajustes</string>
     <string name="settings_subtitle">Controla cómo funciona Luteal en local y cómo trata tu privacidad.</string>
