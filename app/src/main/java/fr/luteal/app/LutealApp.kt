@@ -3,10 +3,16 @@ package fr.luteal.app
 import android.app.Application
 import android.content.Context
 import androidx.hilt.work.HiltWorkerFactory
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.work.Configuration
+import fr.luteal.app.sync.AutoSyncCoordinator
 import fr.luteal.app.widget.WidgetDataObserver
 import fr.luteal.app.widget.WidgetWorkScheduler
 import fr.luteal.app.notification.NotificationChannelManager
+import fr.luteal.core.data.security.AppLockManager
+import fr.luteal.core.model.AppLockState
 import dagger.hilt.android.HiltAndroidApp
 import org.acra.ReportField
 import org.acra.config.dialog
@@ -17,6 +23,8 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 
 @HiltAndroidApp
 class LutealApp : Application(), Configuration.Provider {
@@ -30,6 +38,12 @@ class LutealApp : Application(), Configuration.Provider {
 
     @Inject
     lateinit var notificationChannelManager: NotificationChannelManager
+
+    @Inject
+    lateinit var autoSyncCoordinator: AutoSyncCoordinator
+
+    @Inject
+    lateinit var appLockManager: AppLockManager
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
@@ -68,6 +82,28 @@ class LutealApp : Application(), Configuration.Provider {
         widgetDataObserver.start(applicationScope)
         widgetWorkScheduler.reconcileSchedules()
         notificationChannelManager.registerChannels()
+        startAutoSync()
+    }
+
+    /**
+     * Process-wide foreground state ignores rotation and other config
+     * changes; the lock state keeps a sync from starting behind the app lock.
+     */
+    private fun startAutoSync() {
+        val inForeground = MutableStateFlow(false)
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) {
+                inForeground.value = true
+            }
+
+            override fun onStop(owner: LifecycleOwner) {
+                inForeground.value = false
+            }
+        })
+        val appInUse = combine(inForeground, appLockManager.lockState) { foreground, lock ->
+            foreground && (lock is AppLockState.Unlocked || lock is AppLockState.NotConfigured)
+        }
+        autoSyncCoordinator.start(applicationScope, appInUse)
     }
 
     @Inject

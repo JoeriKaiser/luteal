@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -33,7 +34,13 @@ data class SyncPreferences(
     val lastError: String? = null,
     val inProgress: Boolean = false,
     val datasetAccountId: String? = null,
-    val boundBaseUrl: String? = null
+    val boundBaseUrl: String? = null,
+    /**
+     * Set after a terminal error (rejected credentials, blocked dataset) so
+     * automatic runs stop retrying until a manual sync, a recovery, or a
+     * server URL change.
+     */
+    val autoSyncPaused: Boolean = false
 )
 
 @Singleton
@@ -51,6 +58,7 @@ class SyncDataStore @Inject constructor(
         val BOUND_BASE_URL = stringPreferencesKey("sync_bound_base_url")
         val REVISION_MINUTE = longPreferencesKey("sync_revision_minute")
         val REVISION_COUNTER = longPreferencesKey("sync_revision_counter")
+        val AUTO_SYNC_PAUSED = booleanPreferencesKey("sync_auto_paused")
     }
 
     val syncPreferencesFlow: Flow<SyncPreferences> = context.syncDataStore.data
@@ -66,7 +74,8 @@ class SyncDataStore @Inject constructor(
                 lastError = preferences[LAST_ERROR],
                 inProgress = preferences[IN_PROGRESS]?.toBoolean() ?: false,
                 datasetAccountId = preferences[DATASET_ACCOUNT_ID],
-                boundBaseUrl = preferences[BOUND_BASE_URL]
+                boundBaseUrl = preferences[BOUND_BASE_URL],
+                autoSyncPaused = preferences[AUTO_SYNC_PAUSED] ?: false
             )
         }
 
@@ -89,7 +98,12 @@ class SyncDataStore @Inject constructor(
     suspend fun recordSuccess(epochMillis: Long): Unit = edit { preferences ->
         preferences[LAST_SYNCED] = epochMillis
         preferences.remove(LAST_ERROR)
+        preferences.remove(AUTO_SYNC_PAUSED)
         preferences[IN_PROGRESS] = false.toString()
+    }
+
+    suspend fun setAutoSyncPaused(paused: Boolean): Unit = edit { preferences ->
+        if (paused) preferences[AUTO_SYNC_PAUSED] = true else preferences.remove(AUTO_SYNC_PAUSED)
     }
 
     suspend fun recordError(message: String): Unit = edit { preferences ->
