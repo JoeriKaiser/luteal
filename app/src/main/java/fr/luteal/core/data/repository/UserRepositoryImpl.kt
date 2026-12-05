@@ -56,6 +56,9 @@ class UserRepositoryImpl @Inject constructor(
         ageBandId: String?
     ) {
         updateUserRole(role)
+        if (role == UserRole.PARTNER_VIEWER) {
+            userPreferencesDataStore.setDuoEnabled(true)
+        }
         for ((disorderId, enabled) in disorderTracking) {
             userPreferencesDataStore.setDisorderTracking(disorderId, enabled)
         }

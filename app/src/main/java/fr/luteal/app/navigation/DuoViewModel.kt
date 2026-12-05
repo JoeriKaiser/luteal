@@ -1,8 +1,11 @@
 package fr.luteal.app.navigation
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import fr.luteal.app.sync.AutoSyncCoordinator
+import fr.luteal.app.sync.SyncScheduler
 import fr.luteal.core.data.repository.CycleRepository
 import fr.luteal.core.data.repository.DailyEntryRepository
 import fr.luteal.core.data.repository.DuoProjectionSynchronizer
@@ -26,11 +29,16 @@ import fr.luteal.core.model.SharedEstimate
 import fr.luteal.core.model.SharedLevel
 import fr.luteal.core.model.SharedPillStatus
 import fr.luteal.core.network.ContractJson
+import fr.luteal.core.network.LegacyServerUnsupportedException
+import fr.luteal.core.network.crypto.AccountCodeV2
 import fr.luteal.core.network.crypto.DuoCrypto
 import fr.luteal.core.network.crypto.DuoKeyStore
 import fr.luteal.core.network.crypto.DuoProjectionDecodeResult
 import fr.luteal.core.network.crypto.DuoProjectionDecoder
+import fr.luteal.core.network.sync.ForeignAccountBoundException
+import fr.luteal.core.network.sync.SyncAccountRegistrar
 import kotlinx.coroutines.flow.first
+import java.time.Clock
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.Base64
@@ -55,6 +63,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class DuoViewModel @Inject constructor(
+    private val savedStateHandle: SavedStateHandle,
     private val duoRepository: DuoRepository,
     private val duoKeyStore: DuoKeyStore,
     private val cycleRepository: CycleRepository,
@@ -64,10 +73,24 @@ class DuoViewModel @Inject constructor(
     private val projectionSynchronizer: DuoProjectionSynchronizer,
     private val notificationScheduler: NotificationScheduler,
     private val widgetCacheWriter: DuoCycleProjectionCacheWriter,
-    private val widgetCacheRepository: DuoWidgetCacheRepository
+    private val widgetCacheRepository: DuoWidgetCacheRepository,
+    private val syncAccountRegistrar: SyncAccountRegistrar,
+    private val syncScheduler: SyncScheduler,
+    private val autoSyncCoordinator: AutoSyncCoordinator,
+    private val clock: Clock
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(DuoUiState())
+    private companion object {
+        const val KEY_DUO_REG_DRAFT_CODE = "duo_v2_reg_draft_code"
+    }
+
+    private val _uiState = MutableStateFlow(
+        DuoUiState(
+            registrationState = savedStateHandle.get<String>(KEY_DUO_REG_DRAFT_CODE)
+                ?.let { V2RegistrationState.ReviewCode(it) }
+                ?: V2RegistrationState.Idle
+        )
+    )
 
     // True once the server (or a successful grant toggle) confirmed the
     // grants in this session. publishProjection() refuses to run before
@@ -86,14 +109,15 @@ class DuoViewModel @Inject constructor(
 
     fun refresh(fromResume: Boolean = false) {
         if (fromResume) {
-            val now = Instant.now()
+            val now = clock.instant()
             val cooldown = Duration.between(lastRefreshAttempt, now)
-            val isPending = _uiState.value.phase == DuoPhase.InvitationPending
-            if (!isPending && cooldown < Duration.ofSeconds(15)) {
+            val bypassCooldown = _uiState.value.phase == DuoPhase.InvitationPending ||
+                _uiState.value.phase == DuoPhase.NoAccount
+            if (!bypassCooldown && cooldown < Duration.ofSeconds(15)) {
                 return
             }
         }
-        lastRefreshAttempt = Instant.now()
+        lastRefreshAttempt = clock.instant()
 
         viewModelScope.launch {
             val cached = widgetCacheRepository.getLatest()
@@ -374,17 +398,110 @@ class DuoViewModel @Inject constructor(
     }
 
     /**
+     * Starts in-place operator-blind v2 registration for trackers who open Duo
+     * before setting up sync, so they never have to leave the tab.
+     */
+    fun beginV2Registration() {
+        val code = savedStateHandle.get<String>(KEY_DUO_REG_DRAFT_CODE) ?: AccountCodeV2.generate().also {
+            savedStateHandle[KEY_DUO_REG_DRAFT_CODE] = it
+        }
+        _uiState.update { it.copy(registrationState = V2RegistrationState.ReviewCode(code)) }
+    }
+
+    fun confirmV2Registration() {
+        val code = (_uiState.value.registrationState as? V2RegistrationState.ReviewCode)?.recoveryCode
+            ?: (_uiState.value.registrationState as? V2RegistrationState.Error)?.recoveryCode
+            ?: savedStateHandle.get<String>(KEY_DUO_REG_DRAFT_CODE)
+            ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(registrationState = V2RegistrationState.Submitting(code)) }
+            runCatching {
+                syncAccountRegistrar.registerV2(code)
+            }.onSuccess {
+                savedStateHandle.remove<String>(KEY_DUO_REG_DRAFT_CODE)
+                _uiState.update { it.copy(registrationState = V2RegistrationState.Idle) }
+                syncScheduler.syncNow()
+                autoSyncCoordinator.reconcile()
+                refresh()
+            }.onFailure { err ->
+                val errorState = when (err) {
+                    is ForeignAccountBoundException -> V2RegistrationState.Error(
+                        recoveryCode = code,
+                        messageResId = R.string.settings_recovery_error_foreign_account
+                    )
+                    is LegacyServerUnsupportedException -> V2RegistrationState.Error(
+                        recoveryCode = code,
+                        messageResId = R.string.sync_error_legacy_server
+                    )
+                    else -> V2RegistrationState.Error(
+                        recoveryCode = code,
+                        message = err.message,
+                        messageResId = if (err.message.isNullOrBlank()) R.string.settings_recovery_error_failed else null
+                    )
+                }
+                _uiState.update { it.copy(registrationState = errorState) }
+            }
+        }
+    }
+
+    fun dismissV2Registration() {
+        savedStateHandle.remove<String>(KEY_DUO_REG_DRAFT_CODE)
+        _uiState.update { it.copy(registrationState = V2RegistrationState.Idle) }
+    }
+
+    /**
      * Accepts a pairing link. The full link is required: the encryption key
      * lives in its fragment, so a bare pairing code cannot establish a Duo.
+     *
+     * When [allowAutoRegister] is true (partner mode) and this device has no
+     * account yet, an operator-blind v2 device account is registered
+     * automatically after validating the pairing link offline.
      */
-    fun acceptInvitation(pairingLink: String) {
+    fun acceptInvitation(pairingLink: String, allowAutoRegister: Boolean = false) {
         val pairing = runCatching { DuoCrypto.parsePairing(pairingLink) }.getOrNull()
         if (pairing == null) {
             _uiState.update { it.copy(error = null, errorResId = R.string.duo_error_invalid_pairing_link, isLoading = false) }
             return
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
+            _uiState.update { it.copy(isLoading = true, error = null, errorResId = null) }
+            if (!duoRepository.hasAccount()) {
+                if (!allowAutoRegister) {
+                    _uiState.update { it.copy(phase = DuoPhase.NoAccount, isLoading = false) }
+                    return@launch
+                }
+                val registerResult = runCatching {
+                    syncAccountRegistrar.registerV2(AccountCodeV2.generate())
+                }
+                if (registerResult.isFailure) {
+                    val err = registerResult.exceptionOrNull()
+                    when (err) {
+                        is ForeignAccountBoundException -> _uiState.update {
+                            it.copy(
+                                error = null,
+                                errorResId = R.string.settings_recovery_error_foreign_account,
+                                isLoading = false
+                            )
+                        }
+                        is LegacyServerUnsupportedException -> _uiState.update {
+                            it.copy(
+                                error = null,
+                                errorResId = R.string.sync_error_legacy_server,
+                                isLoading = false
+                            )
+                        }
+                        else -> _uiState.update {
+                            it.copy(
+                                error = err?.message,
+                                errorResId = if (err?.message.isNullOrBlank()) R.string.settings_recovery_error_failed else null,
+                                isLoading = false
+                            )
+                        }
+                    }
+                    return@launch
+                }
+                autoSyncCoordinator.reconcile()
+            }
             runCatching { duoRepository.acceptLink(pairing.code) }
                 .onSuccess { accepted ->
                     duoKeyStore.save(accepted.link.id.toString(), pairing.linkKey)
@@ -392,7 +509,13 @@ class DuoViewModel @Inject constructor(
                     refresh()
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(error = err.message, isLoading = false) }
+                    _uiState.update {
+                        it.copy(
+                            phase = if (it.phase == DuoPhase.NoAccount) DuoPhase.NoLink else it.phase,
+                            error = err.message,
+                            isLoading = false
+                        )
+                    }
                 }
         }
     }
@@ -666,5 +789,6 @@ data class DuoUiState(
     ),
     val partnerTip: PartnerPhaseTip? = null,
     val lastRefreshedAt: Instant? = null,
-    val freshness: WidgetFreshness = WidgetFreshness.CURRENT
+    val freshness: WidgetFreshness = WidgetFreshness.CURRENT,
+    val registrationState: V2RegistrationState = V2RegistrationState.Idle
 )

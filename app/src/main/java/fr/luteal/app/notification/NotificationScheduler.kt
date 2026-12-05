@@ -16,6 +16,7 @@ import fr.luteal.core.model.NotificationType
 import fr.luteal.core.model.PillRegimenCalculator
 import fr.luteal.core.model.PillRegimenConfig
 import fr.luteal.core.model.SharedPillStatus
+import fr.luteal.core.model.UserRole
 import fr.luteal.core.network.ContractJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -45,6 +46,9 @@ class NotificationScheduler @Inject constructor(
         const val REQUEST_CODE_PILL_SNOOZE = 1005
         const val REQUEST_CODE_DUO_PARTNER_PILL = 1006
         const val PARTNER_PILL_GRACE_MINUTES = 15L
+
+        internal fun shouldScheduleTrackerAlarms(userRole: String): Boolean =
+            UserRole.fromName(userRole) != UserRole.PARTNER_VIEWER
 
         fun calculateDailyCheckInTarget(targetTime: LocalTime, now: LocalDateTime, hasEntryToday: Boolean): LocalDateTime {
             val today = now.toLocalDate()
@@ -131,39 +135,47 @@ class NotificationScheduler @Inject constructor(
                 return@withContext
             }
 
-            // Daily Check-in
-            if (prefs.isDailyCheckInEnabled) {
-                scheduleDailyCheckIn(prefs.dailyCheckInTime, now)
+            if (shouldScheduleTrackerAlarms(prefs.userRole)) {
+                // Daily Check-in
+                if (prefs.isDailyCheckInEnabled) {
+                    scheduleDailyCheckIn(prefs.dailyCheckInTime, now)
+                } else {
+                    cancelAlarm(NotificationType.DAILY_CHECK_IN)
+                }
+
+                // Period Window Reminder
+                val cycles = cycleRepository.getCyclesOnce()
+                val estimateResult = CycleEstimateCalculator.evaluate(
+                    cycles = cycles,
+                    ageBand = AgeBand.fromId(prefs.ageBand),
+                    hasTimingContext = prefs.hasTimingContext,
+                    declaredContexts = prefs.declaredContexts
+                )
+
+                if (prefs.isPeriodWindowEnabled && estimateResult is CycleEstimateResult.Available) {
+                    schedulePeriodWindow(estimateResult.estimate.earliestDate, prefs.periodWindowLeadDays, now)
+                } else {
+                    cancelAlarm(NotificationType.PERIOD_WINDOW)
+                }
+
+                // Late Cycle Check-in
+                if (prefs.isLateCycleEnabled && estimateResult is CycleEstimateResult.Available) {
+                    scheduleLateCycle(estimateResult.estimate.latestDate, prefs.lateCycleGraceDays, now)
+                } else {
+                    cancelAlarm(NotificationType.LATE_CYCLE)
+                }
+
+                // Pill Regimen Reminder
+                if (prefs.isPillRegimenEnabled) {
+                    schedulePillReminder(prefs.pillRegimenConfig, now)
+                } else {
+                    cancelAlarm(NotificationType.PILL_REMINDER)
+                    cancelPillSnooze()
+                }
             } else {
                 cancelAlarm(NotificationType.DAILY_CHECK_IN)
-            }
-
-            // Period Window Reminder
-            val cycles = cycleRepository.getCyclesOnce()
-            val estimateResult = CycleEstimateCalculator.evaluate(
-                cycles = cycles,
-                ageBand = AgeBand.fromId(prefs.ageBand),
-                hasTimingContext = prefs.hasTimingContext,
-                declaredContexts = prefs.declaredContexts
-            )
-
-            if (prefs.isPeriodWindowEnabled && estimateResult is CycleEstimateResult.Available) {
-                schedulePeriodWindow(estimateResult.estimate.earliestDate, prefs.periodWindowLeadDays, now)
-            } else {
                 cancelAlarm(NotificationType.PERIOD_WINDOW)
-            }
-
-            // Late Cycle Check-in
-            if (prefs.isLateCycleEnabled && estimateResult is CycleEstimateResult.Available) {
-                scheduleLateCycle(estimateResult.estimate.latestDate, prefs.lateCycleGraceDays, now)
-            } else {
                 cancelAlarm(NotificationType.LATE_CYCLE)
-            }
-
-            // Pill Regimen Reminder
-            if (prefs.isPillRegimenEnabled) {
-                schedulePillReminder(prefs.pillRegimenConfig, now)
-            } else {
                 cancelAlarm(NotificationType.PILL_REMINDER)
                 cancelPillSnooze()
             }

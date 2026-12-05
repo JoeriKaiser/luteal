@@ -3,7 +3,10 @@ package fr.luteal.app.notification
 import org.junit.Assert.assertEquals
 import fr.luteal.core.model.PillRegimenConfig
 import fr.luteal.core.model.SharedPillStatus
+import fr.luteal.core.model.UserRole
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -172,5 +175,12 @@ class NotificationSchedulerTest {
         val now = LocalDateTime.of(2026, 10, 21, 18, 0)
         val target = NotificationScheduler.calculateDuoPartnerPillReminderTarget(sharedTakenToday, now)
         assertEquals(LocalDateTime.of(2026, 10, 29, 20, 15), target)
+    }
+
+    @Test
+    fun `shouldScheduleTrackerAlarms suppresses tracker alarms in partner mode`() {
+        assertFalse(NotificationScheduler.shouldScheduleTrackerAlarms(UserRole.PARTNER_VIEWER.name))
+        assertTrue(NotificationScheduler.shouldScheduleTrackerAlarms(UserRole.PRIMARY_TRACKER.name))
+        assertTrue(NotificationScheduler.shouldScheduleTrackerAlarms("UNKNOWN"))
     }
 }

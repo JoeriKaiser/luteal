@@ -108,6 +108,7 @@ import fr.luteal.core.model.ReportDateRangePreset
 import fr.luteal.core.model.ReportFormat
 import fr.luteal.core.model.ReportLanguage
 import fr.luteal.core.model.TrackingContext
+import fr.luteal.core.model.UserRole
 import fr.luteal.core.network.auth.AuthVersion
 import java.time.Instant
 import java.time.LocalDate
@@ -121,7 +122,12 @@ fun SettingsScreen(
 ) {
     val syncState by viewModel.uiState.collectAsState()
     val showDuoDisableConfirmation by viewModel.showDuoDisableConfirmation.collectAsState()
+    val isPartnerMode = syncState.userRole == UserRole.PARTNER_VIEWER
     val context = LocalContext.current
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshSyncSnapshot()
+    }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -284,146 +290,233 @@ fun SettingsScreen(
             subtitle = stringResource(R.string.settings_subtitle)
         )
 
-        SettingsSectionHeader(title = stringResource(R.string.settings_privacy_title))
-
-        PrivacyDetailsCard()
-
-        // Online cloud sync
-        SyncCard(
-            state = syncState,
-            onToggleOnline = viewModel::setOnlineSyncEnabled,
-            onSave = viewModel::saveSyncSettings,
-            onSyncNow = viewModel::syncNow,
-            onCreateAccount = viewModel::beginV2Registration,
-            onStartUpgrade = viewModel::startAccountUpgrade,
-            getAccountCode = viewModel::getAccountCode,
-            onRecoverAccount = viewModel::recoverAccount,
-            onDismissRecoveryMessage = viewModel::clearRecoveryState,
-            onUnlinkSync = viewModel::unlinkSync
-        )
-
-        V2RegistrationDialog(
-            state = syncState.registrationState,
-            onConfirm = viewModel::confirmV2Registration,
-            onDismiss = viewModel::dismissV2Registration
-        )
-
-        AccountUpgradeDialog(
-            state = syncState.upgradeState,
-            onConfirm = viewModel::confirmAccountUpgrade,
-            onDismiss = viewModel::dismissAccountUpgrade
-        )
-
-        DuoSettingsCard(
-            isDuoEnabled = syncState.isDuoEnabled,
-            showDisableDialog = showDuoDisableConfirmation,
-            onSetDuoEnabled = viewModel::setDuoEnabled,
-            onConfirmDisable = viewModel::confirmDuoDisable,
-            onDismissDisable = viewModel::dismissDuoDisable
-        )
-        if (BuildConfig.DEBUG) {
-            TestDataCard(
-                state = syncState.testDataState,
-                onSeed = viewModel::seedMockData,
-                onClear = viewModel::clearTestData,
-                onDismissMessage = viewModel::clearTestDataMessage
+        if (isPartnerMode) {
+            RoleSettingsCard(
+                currentRole = syncState.userRole,
+                hasAccount = syncState.hasAccount,
+                onSelectRole = viewModel::setUserRole
             )
-        }
 
-        SecurityCard(
-            isAppLockEnabled = syncState.isAppLockEnabled,
-            isBiometricEnabled = syncState.isBiometricEnabled,
-            isBiometricHardwareAvailable = syncState.isBiometricHardwareAvailable,
-            autoLockTimeout = syncState.autoLockTimeout,
-            isScreenMaskingEnabled = syncState.isScreenMaskingEnabled,
-            onToggleAppLock = { enable ->
-                if (enable) {
-                    showSetPinDialog = true
-                } else {
-                    showDisableLockDialog = true
-                }
-            },
-            onToggleBiometric = viewModel::setBiometricEnabled,
-            onOpenTimeoutSelector = { showTimeoutDialog = true },
-            onOpenChangePin = { showChangePinDialog = true },
-            onToggleScreenMasking = viewModel::setScreenMaskingEnabled
-        )
-
-        NotificationSettingsCard(
-            state = syncState,
-            onToggleMaster = onToggleNotificationsMaster,
-            onToggleDaily = viewModel::setDailyCheckInEnabled,
-            onDailyTimeChange = viewModel::setDailyCheckInTime,
-            onToggleWindow = viewModel::setPeriodWindowNotificationEnabled,
-            onWindowLeadDaysChange = viewModel::setPeriodWindowLeadDays,
-            onToggleLate = viewModel::setLateCycleNotificationEnabled,
-            onTogglePillRegimen = viewModel::setPillRegimenEnabled,
-            onPillScheduleChange = viewModel::setPillRegimenSchedule,
-            onPillStartDateChange = viewModel::setPillStartDate,
-            onPillTimeChange = viewModel::setPillReminderTime,
-            onVisibilityChange = viewModel::setNotificationVisibilityMode,
-            onCustomTitleChange = viewModel::setNotificationCustomTitle,
-            onCustomBodyChange = viewModel::setNotificationCustomBody,
-            onFlushCustomStrings = viewModel::flushCustomNotificationStrings
-        )
-
-        SettingsSectionHeader(title = stringResource(R.string.settings_data_management_title))
-
-        DataManagementCard(
-            exportState = syncState.exportState,
-            wipeState = syncState.wipeState,
-            importState = syncState.importState,
-            reportExportState = syncState.reportExportState,
-            onExportRequested = {
-                exportDocumentLauncher.launch("luteal_backup_${LocalDate.now()}.json")
-            },
-            onImportRequested = {
-                importDocumentLauncher.launch(arrayOf("application/json", "text/*", "*/*"))
-            },
-            onClinicalReportRequested = { showClinicalReportDialog = true },
-            onWipeRequested = { showWipeConfirmDialog = true },
-            onDismissExportState = viewModel::clearExportState,
-            onDismissWipeState = viewModel::clearWipeState,
-            onDismissImportState = viewModel::clearImportState,
-            onDismissReportExportState = viewModel::clearReportExportState
-        )
-
-        TrackingContextCard(
-            declared = syncState.declaredContexts,
-            ageBand = syncState.ageBand,
-            onToggleContext = viewModel::setTrackingContext,
-            onSelectAgeBand = viewModel::setAgeBand
-        )
-
-        SettingsSectionHeader(title = stringResource(R.string.settings_appearance_title))
-
-        LutealCard(modifier = Modifier.fillMaxWidth()) {
-            SettingsInformationRow(
-                icon = Icons.Rounded.DarkMode,
-                title = stringResource(R.string.settings_appearance_title),
-                body = stringResource(R.string.settings_appearance_body)
+            PartnerConnectionCard(
+                state = syncState,
+                onSave = viewModel::saveSyncSettings
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            SettingsInformationRow(
-                icon = Icons.Rounded.HealthAndSafety,
-                title = stringResource(R.string.settings_about_title),
-                body = stringResource(R.string.settings_about_body)
+
+            SettingsSectionHeader(title = stringResource(R.string.settings_privacy_title))
+
+            PrivacyDetailsCard()
+
+            SecurityCard(
+                isAppLockEnabled = syncState.isAppLockEnabled,
+                isBiometricEnabled = syncState.isBiometricEnabled,
+                isBiometricHardwareAvailable = syncState.isBiometricHardwareAvailable,
+                autoLockTimeout = syncState.autoLockTimeout,
+                isScreenMaskingEnabled = syncState.isScreenMaskingEnabled,
+                onToggleAppLock = { enable ->
+                    if (enable) {
+                        showSetPinDialog = true
+                    } else {
+                        showDisableLockDialog = true
+                    }
+                },
+                onToggleBiometric = viewModel::setBiometricEnabled,
+                onOpenTimeoutSelector = { showTimeoutDialog = true },
+                onOpenChangePin = { showChangePinDialog = true },
+                onToggleScreenMasking = viewModel::setScreenMaskingEnabled
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Text(
-                text = stringResource(R.string.settings_temperature_unit_title),
-                style = MaterialTheme.typography.titleMedium
+
+            NotificationSettingsCard(
+                state = syncState,
+                isPartnerMode = true,
+                onToggleMaster = onToggleNotificationsMaster,
+                onToggleDaily = viewModel::setDailyCheckInEnabled,
+                onDailyTimeChange = viewModel::setDailyCheckInTime,
+                onToggleWindow = viewModel::setPeriodWindowNotificationEnabled,
+                onWindowLeadDaysChange = viewModel::setPeriodWindowLeadDays,
+                onToggleLate = viewModel::setLateCycleNotificationEnabled,
+                onTogglePillRegimen = viewModel::setPillRegimenEnabled,
+                onPillScheduleChange = viewModel::setPillRegimenSchedule,
+                onPillStartDateChange = viewModel::setPillStartDate,
+                onPillTimeChange = viewModel::setPillReminderTime,
+                onVisibilityChange = viewModel::setNotificationVisibilityMode,
+                onCustomTitleChange = viewModel::setNotificationCustomTitle,
+                onCustomBodyChange = viewModel::setNotificationCustomBody,
+                onFlushCustomStrings = viewModel::flushCustomNotificationStrings
             )
-            LutealRadioRow(
-                title = stringResource(R.string.bbt_unit_celsius),
-                selected = syncState.temperatureUnit == "CELSIUS",
-                onClick = { viewModel.setTemperatureUnit("CELSIUS") }
+
+            SettingsSectionHeader(title = stringResource(R.string.settings_data_management_title))
+
+            PartnerLocalDataCard(
+                wipeState = syncState.wipeState,
+                onWipeRequested = { showWipeConfirmDialog = true },
+                onDismissWipeState = viewModel::clearWipeState
             )
-            LutealRadioRow(
-                title = stringResource(R.string.bbt_unit_fahrenheit),
-                selected = syncState.temperatureUnit == "FAHRENHEIT",
-                onClick = { viewModel.setTemperatureUnit("FAHRENHEIT") }
+
+            SettingsSectionHeader(title = stringResource(R.string.settings_appearance_title))
+
+            LutealCard(modifier = Modifier.fillMaxWidth()) {
+                SettingsInformationRow(
+                    icon = Icons.Rounded.DarkMode,
+                    title = stringResource(R.string.settings_appearance_title),
+                    body = stringResource(R.string.settings_appearance_body)
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SettingsInformationRow(
+                    icon = Icons.Rounded.HealthAndSafety,
+                    title = stringResource(R.string.settings_about_title),
+                    body = stringResource(R.string.settings_about_body)
+                )
+            }
+        } else {
+            SettingsSectionHeader(title = stringResource(R.string.settings_privacy_title))
+
+            PrivacyDetailsCard()
+
+            // Online cloud sync
+            SyncCard(
+                state = syncState,
+                onToggleOnline = viewModel::setOnlineSyncEnabled,
+                onSave = viewModel::saveSyncSettings,
+                onSyncNow = viewModel::syncNow,
+                onCreateAccount = viewModel::beginV2Registration,
+                onStartUpgrade = viewModel::startAccountUpgrade,
+                getAccountCode = viewModel::getAccountCode,
+                onRecoverAccount = viewModel::recoverAccount,
+                onDismissRecoveryMessage = viewModel::clearRecoveryState,
+                onUnlinkSync = viewModel::unlinkSync
             )
+
+            V2RegistrationDialog(
+                state = syncState.registrationState,
+                onConfirm = viewModel::confirmV2Registration,
+                onDismiss = viewModel::dismissV2Registration
+            )
+
+            AccountUpgradeDialog(
+                state = syncState.upgradeState,
+                onConfirm = viewModel::confirmAccountUpgrade,
+                onDismiss = viewModel::dismissAccountUpgrade
+            )
+
+            DuoSettingsCard(
+                isDuoEnabled = syncState.isDuoEnabled,
+                showDisableDialog = showDuoDisableConfirmation,
+                onSetDuoEnabled = viewModel::setDuoEnabled,
+                onConfirmDisable = viewModel::confirmDuoDisable,
+                onDismissDisable = viewModel::dismissDuoDisable
+            )
+
+            RoleSettingsCard(
+                currentRole = syncState.userRole,
+                hasAccount = syncState.hasAccount,
+                onSelectRole = viewModel::setUserRole
+            )
+
+            if (BuildConfig.DEBUG) {
+                TestDataCard(
+                    state = syncState.testDataState,
+                    onSeed = viewModel::seedMockData,
+                    onClear = viewModel::clearTestData,
+                    onDismissMessage = viewModel::clearTestDataMessage
+                )
+            }
+
+            SecurityCard(
+                isAppLockEnabled = syncState.isAppLockEnabled,
+                isBiometricEnabled = syncState.isBiometricEnabled,
+                isBiometricHardwareAvailable = syncState.isBiometricHardwareAvailable,
+                autoLockTimeout = syncState.autoLockTimeout,
+                isScreenMaskingEnabled = syncState.isScreenMaskingEnabled,
+                onToggleAppLock = { enable ->
+                    if (enable) {
+                        showSetPinDialog = true
+                    } else {
+                        showDisableLockDialog = true
+                    }
+                },
+                onToggleBiometric = viewModel::setBiometricEnabled,
+                onOpenTimeoutSelector = { showTimeoutDialog = true },
+                onOpenChangePin = { showChangePinDialog = true },
+                onToggleScreenMasking = viewModel::setScreenMaskingEnabled
+            )
+
+            NotificationSettingsCard(
+                state = syncState,
+                isPartnerMode = false,
+                onToggleMaster = onToggleNotificationsMaster,
+                onToggleDaily = viewModel::setDailyCheckInEnabled,
+                onDailyTimeChange = viewModel::setDailyCheckInTime,
+                onToggleWindow = viewModel::setPeriodWindowNotificationEnabled,
+                onWindowLeadDaysChange = viewModel::setPeriodWindowLeadDays,
+                onToggleLate = viewModel::setLateCycleNotificationEnabled,
+                onTogglePillRegimen = viewModel::setPillRegimenEnabled,
+                onPillScheduleChange = viewModel::setPillRegimenSchedule,
+                onPillStartDateChange = viewModel::setPillStartDate,
+                onPillTimeChange = viewModel::setPillReminderTime,
+                onVisibilityChange = viewModel::setNotificationVisibilityMode,
+                onCustomTitleChange = viewModel::setNotificationCustomTitle,
+                onCustomBodyChange = viewModel::setNotificationCustomBody,
+                onFlushCustomStrings = viewModel::flushCustomNotificationStrings
+            )
+
+            SettingsSectionHeader(title = stringResource(R.string.settings_data_management_title))
+
+            DataManagementCard(
+                exportState = syncState.exportState,
+                wipeState = syncState.wipeState,
+                importState = syncState.importState,
+                reportExportState = syncState.reportExportState,
+                onExportRequested = {
+                    exportDocumentLauncher.launch("luteal_backup_${LocalDate.now()}.json")
+                },
+                onImportRequested = {
+                    importDocumentLauncher.launch(arrayOf("application/json", "text/*", "*/*"))
+                },
+                onClinicalReportRequested = { showClinicalReportDialog = true },
+                onWipeRequested = { showWipeConfirmDialog = true },
+                onDismissExportState = viewModel::clearExportState,
+                onDismissWipeState = viewModel::clearWipeState,
+                onDismissImportState = viewModel::clearImportState,
+                onDismissReportExportState = viewModel::clearReportExportState
+            )
+
+            TrackingContextCard(
+                declared = syncState.declaredContexts,
+                ageBand = syncState.ageBand,
+                onToggleContext = viewModel::setTrackingContext,
+                onSelectAgeBand = viewModel::setAgeBand
+            )
+
+            SettingsSectionHeader(title = stringResource(R.string.settings_appearance_title))
+
+            LutealCard(modifier = Modifier.fillMaxWidth()) {
+                SettingsInformationRow(
+                    icon = Icons.Rounded.DarkMode,
+                    title = stringResource(R.string.settings_appearance_title),
+                    body = stringResource(R.string.settings_appearance_body)
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SettingsInformationRow(
+                    icon = Icons.Rounded.HealthAndSafety,
+                    title = stringResource(R.string.settings_about_title),
+                    body = stringResource(R.string.settings_about_body)
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text(
+                    text = stringResource(R.string.settings_temperature_unit_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                LutealRadioRow(
+                    title = stringResource(R.string.bbt_unit_celsius),
+                    selected = syncState.temperatureUnit == "CELSIUS",
+                    onClick = { viewModel.setTemperatureUnit("CELSIUS") }
+                )
+                LutealRadioRow(
+                    title = stringResource(R.string.bbt_unit_fahrenheit),
+                    selected = syncState.temperatureUnit == "FAHRENHEIT",
+                    onClick = { viewModel.setTemperatureUnit("FAHRENHEIT") }
+                )
+            }
         }
         Spacer(Modifier.height(LutealSpacing.md))
     }
@@ -600,6 +693,7 @@ private fun SetPinDialog(
 @Composable
 private fun NotificationSettingsCard(
     state: SettingsSyncUiState,
+    isPartnerMode: Boolean = false,
     onToggleMaster: (Boolean) -> Unit,
     onToggleDaily: (Boolean) -> Unit,
     onDailyTimeChange: (String) -> Unit,
@@ -634,143 +728,145 @@ private fun NotificationSettingsCard(
                 )
 
                 if (state.isNotificationsEnabled) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    if (!isPartnerMode) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                    // Daily Check-in
-                    LutealToggleRow(
-                        title = stringResource(R.string.settings_notif_daily_title),
-                        description = stringResource(R.string.settings_notif_daily_desc),
-                        checked = state.isDailyCheckInEnabled,
-                        onCheckedChange = onToggleDaily
-                    )
-
-                    if (state.isDailyCheckInEnabled) {
-                        LutealSecondaryButton(
-                            text = stringResource(R.string.settings_notif_time_label, state.dailyCheckInTime),
-                            onClick = { showTimeDialog = true },
-                            modifier = Modifier.fillMaxWidth()
+                        // Daily Check-in
+                        LutealToggleRow(
+                            title = stringResource(R.string.settings_notif_daily_title),
+                            description = stringResource(R.string.settings_notif_daily_desc),
+                            checked = state.isDailyCheckInEnabled,
+                            onCheckedChange = onToggleDaily
                         )
-                    }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                    // Period Window Reminder
-                    LutealToggleRow(
-                        title = stringResource(R.string.settings_notif_window_title),
-                        description = stringResource(R.string.settings_notif_window_desc),
-                        checked = state.isPeriodWindowEnabled,
-                        onCheckedChange = onToggleWindow
-                    )
-
-                    if (state.isPeriodWindowEnabled) {
-                        Text(
-                            text = stringResource(R.string.settings_notif_lead_label),
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(LutealSpacing.xs)) {
-                            listOf(
-                                1 to stringResource(R.string.settings_notif_lead_1d),
-                                2 to stringResource(R.string.settings_notif_lead_2d),
-                                3 to stringResource(R.string.settings_notif_lead_3d)
-                            ).forEach { (days, label) ->
-                                FilterChip(
-                                    selected = state.periodWindowLeadDays == days,
-                                    onClick = { onWindowLeadDaysChange(days) },
-                                    label = { Text(label) }
-                                )
-                            }
+                        if (state.isDailyCheckInEnabled) {
+                            LutealSecondaryButton(
+                                text = stringResource(R.string.settings_notif_time_label, state.dailyCheckInTime),
+                                onClick = { showTimeDialog = true },
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
-                    }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                    // Late Cycle Prompt
-                    LutealToggleRow(
-                        title = stringResource(R.string.settings_notif_late_title),
-                        description = stringResource(R.string.settings_notif_late_desc),
-                        checked = state.isLateCycleEnabled,
-                        onCheckedChange = onToggleLate
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                    // Pill Tracking & Reminder
-                    LutealToggleRow(
-                        title = stringResource(R.string.settings_notif_pill_title),
-                        description = stringResource(R.string.settings_notif_pill_desc),
-                        checked = state.isPillRegimenEnabled,
-                        onCheckedChange = onTogglePillRegimen
-                    )
-
-                    if (state.isPillRegimenEnabled) {
-                        Text(
-                            text = stringResource(R.string.settings_pill_regimen_label),
-                            style = MaterialTheme.typography.titleSmall
+                        // Period Window Reminder
+                        LutealToggleRow(
+                            title = stringResource(R.string.settings_notif_window_title),
+                            description = stringResource(R.string.settings_notif_window_desc),
+                            checked = state.isPeriodWindowEnabled,
+                            onCheckedChange = onToggleWindow
                         )
 
-                        val isPreset21_7 = state.pillActiveDays == 21 && state.pillPauseDays == 7
-                        val isPreset24_4 = state.pillActiveDays == 24 && state.pillPauseDays == 4
-                        val isPreset28_0 = state.pillActiveDays == 28 && state.pillPauseDays == 0
-                        val isCustom = !isPreset21_7 && !isPreset24_4 && !isPreset28_0
-
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(LutealSpacing.xs),
-                            verticalArrangement = Arrangement.spacedBy(LutealSpacing.xs)
-                        ) {
-                            FilterChip(
-                                selected = isPreset21_7,
-                                onClick = { onPillScheduleChange(21, 7) },
-                                label = { Text(stringResource(R.string.settings_pill_preset_21_7)) }
+                        if (state.isPeriodWindowEnabled) {
+                            Text(
+                                text = stringResource(R.string.settings_notif_lead_label),
+                                style = MaterialTheme.typography.titleSmall
                             )
-                            FilterChip(
-                                selected = isPreset24_4,
-                                onClick = { onPillScheduleChange(24, 4) },
-                                label = { Text(stringResource(R.string.settings_pill_preset_24_4)) }
-                            )
-                            FilterChip(
-                                selected = isPreset28_0,
-                                onClick = { onPillScheduleChange(28, 0) },
-                                label = { Text(stringResource(R.string.settings_pill_preset_28_0)) }
-                            )
-                            FilterChip(
-                                selected = isCustom,
-                                onClick = { showCustomScheduleDialog = true },
-                                label = {
-                                    Text(
-                                        stringResource(
-                                            R.string.settings_pill_preset_custom,
-                                            state.pillActiveDays,
-                                            state.pillPauseDays
-                                        )
+                            Row(horizontalArrangement = Arrangement.spacedBy(LutealSpacing.xs)) {
+                                listOf(
+                                    1 to stringResource(R.string.settings_notif_lead_1d),
+                                    2 to stringResource(R.string.settings_notif_lead_2d),
+                                    3 to stringResource(R.string.settings_notif_lead_3d)
+                                ).forEach { (days, label) ->
+                                    FilterChip(
+                                        selected = state.periodWindowLeadDays == days,
+                                        onClick = { onWindowLeadDaysChange(days) },
+                                        label = { Text(label) }
                                     )
                                 }
-                            )
-                        }
-
-                        val parsedStartDate = remember(state.pillStartDate) {
-                            state.pillStartDate?.takeIf { it.isNotBlank() }?.let {
-                                runCatching { LocalDate.parse(it) }.getOrNull()
                             }
                         }
-                        val startDateText = if (parsedStartDate != null) {
-                            stringResource(
-                                R.string.settings_pill_start_date_label,
-                                LocalizedDateFormatter.formatShortDate(parsedStartDate, locale)
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        // Late Cycle Prompt
+                        LutealToggleRow(
+                            title = stringResource(R.string.settings_notif_late_title),
+                            description = stringResource(R.string.settings_notif_late_desc),
+                            checked = state.isLateCycleEnabled,
+                            onCheckedChange = onToggleLate
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        // Pill Tracking & Reminder
+                        LutealToggleRow(
+                            title = stringResource(R.string.settings_notif_pill_title),
+                            description = stringResource(R.string.settings_notif_pill_desc),
+                            checked = state.isPillRegimenEnabled,
+                            onCheckedChange = onTogglePillRegimen
+                        )
+
+                        if (state.isPillRegimenEnabled) {
+                            Text(
+                                text = stringResource(R.string.settings_pill_regimen_label),
+                                style = MaterialTheme.typography.titleSmall
                             )
-                        } else {
-                            stringResource(R.string.settings_pill_start_date_unset)
+
+                            val isPreset21_7 = state.pillActiveDays == 21 && state.pillPauseDays == 7
+                            val isPreset24_4 = state.pillActiveDays == 24 && state.pillPauseDays == 4
+                            val isPreset28_0 = state.pillActiveDays == 28 && state.pillPauseDays == 0
+                            val isCustom = !isPreset21_7 && !isPreset24_4 && !isPreset28_0
+
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(LutealSpacing.xs),
+                                verticalArrangement = Arrangement.spacedBy(LutealSpacing.xs)
+                            ) {
+                                FilterChip(
+                                    selected = isPreset21_7,
+                                    onClick = { onPillScheduleChange(21, 7) },
+                                    label = { Text(stringResource(R.string.settings_pill_preset_21_7)) }
+                                )
+                                FilterChip(
+                                    selected = isPreset24_4,
+                                    onClick = { onPillScheduleChange(24, 4) },
+                                    label = { Text(stringResource(R.string.settings_pill_preset_24_4)) }
+                                )
+                                FilterChip(
+                                    selected = isPreset28_0,
+                                    onClick = { onPillScheduleChange(28, 0) },
+                                    label = { Text(stringResource(R.string.settings_pill_preset_28_0)) }
+                                )
+                                FilterChip(
+                                    selected = isCustom,
+                                    onClick = { showCustomScheduleDialog = true },
+                                    label = {
+                                        Text(
+                                            stringResource(
+                                                R.string.settings_pill_preset_custom,
+                                                state.pillActiveDays,
+                                                state.pillPauseDays
+                                            )
+                                        )
+                                    }
+                                )
+                            }
+
+                            val parsedStartDate = remember(state.pillStartDate) {
+                                state.pillStartDate?.takeIf { it.isNotBlank() }?.let {
+                                    runCatching { LocalDate.parse(it) }.getOrNull()
+                                }
+                            }
+                            val startDateText = if (parsedStartDate != null) {
+                                stringResource(
+                                    R.string.settings_pill_start_date_label,
+                                    LocalizedDateFormatter.formatShortDate(parsedStartDate, locale)
+                                )
+                            } else {
+                                stringResource(R.string.settings_pill_start_date_unset)
+                            }
+
+                            LutealSecondaryButton(
+                                text = startDateText,
+                                onClick = { showPillDatePicker = true },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            LutealSecondaryButton(
+                                text = stringResource(R.string.settings_pill_time_label, state.pillReminderTime),
+                                onClick = { showPillTimeDialog = true },
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
-
-                        LutealSecondaryButton(
-                            text = startDateText,
-                            onClick = { showPillDatePicker = true },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        LutealSecondaryButton(
-                            text = stringResource(R.string.settings_pill_time_label, state.pillReminderTime),
-                            onClick = { showPillTimeDialog = true },
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -1576,6 +1672,255 @@ private fun ClearAllDataDialog(
     )
 }
 
+@Composable
+private fun RoleSettingsCard(
+    currentRole: UserRole,
+    hasAccount: Boolean,
+    onSelectRole: (UserRole) -> Unit
+) {
+    var showSwitchToTrackerDialog by remember { mutableStateOf(false) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.xs)) {
+        SettingsSectionHeader(title = stringResource(R.string.settings_role_title))
+
+        LutealCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_role_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                LutealRadioRow(
+                    title = stringResource(R.string.onboarding_role_tracker_title),
+                    description = stringResource(R.string.onboarding_role_tracker_desc),
+                    selected = currentRole == UserRole.PRIMARY_TRACKER,
+                    onClick = {
+                        if (currentRole != UserRole.PRIMARY_TRACKER) {
+                            showSwitchToTrackerDialog = true
+                        }
+                    }
+                )
+                LutealRadioRow(
+                    title = stringResource(R.string.onboarding_role_partner_title),
+                    description = stringResource(R.string.onboarding_role_partner_desc),
+                    selected = currentRole == UserRole.PARTNER_VIEWER,
+                    onClick = {
+                        if (currentRole != UserRole.PARTNER_VIEWER) {
+                            onSelectRole(UserRole.PARTNER_VIEWER)
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    if (showSwitchToTrackerDialog) {
+        AlertDialog(
+            onDismissRequest = { showSwitchToTrackerDialog = false },
+            title = { Text(stringResource(R.string.settings_role_switch_tracker_title)) },
+            text = {
+                Text(
+                    text = stringResource(
+                        if (hasAccount) {
+                            R.string.settings_role_switch_tracker_body_with_account
+                        } else {
+                            R.string.settings_role_switch_tracker_body
+                        }
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSwitchToTrackerDialog = false
+                        onSelectRole(UserRole.PRIMARY_TRACKER)
+                    }
+                ) {
+                    Text(stringResource(R.string.settings_role_switch_tracker_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSwitchToTrackerDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun PartnerConnectionCard(
+    state: SettingsSyncUiState,
+    onSave: (String) -> Unit
+) {
+    var serverExpanded by rememberSaveable { mutableStateOf(false) }
+    val reducedMotion = LocalReducedMotion.current
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (serverExpanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 150, easing = EaseOut),
+        label = "partner_server_rotation"
+    )
+    val stateLabel = stringResource(
+        if (serverExpanded) R.string.settings_privacy_details_expanded else R.string.settings_privacy_details_collapsed
+    )
+
+    Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.xs)) {
+        SettingsSectionHeader(title = stringResource(R.string.settings_partner_connection_title))
+
+        LutealCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)) {
+                Text(
+                    text = stringResource(
+                        if (state.hasAccount) {
+                            R.string.settings_partner_connection_connected
+                        } else {
+                            R.string.settings_partner_connection_not_connected
+                        }
+                    ),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = stringResource(R.string.settings_partner_connection_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(
+                                if (serverExpanded) R.string.settings_privacy_details_hide else R.string.settings_privacy_details_show
+                            ),
+                            onClick = { serverExpanded = !serverExpanded }
+                        )
+                        .semantics { stateDescription = stateLabel },
+                    horizontalArrangement = Arrangement.spacedBy(LutealSpacing.md),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_partner_server_disclosure_title),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = state.storedBaseUrl.ifBlank { BuildConfig.SYNC_BASE_URL },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.rotate(if (reducedMotion) (if (serverExpanded) 180f else 0f) else chevronRotation)
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = serverExpanded,
+                    enter = if (reducedMotion) EnterTransition.None else expandVertically() + fadeIn(),
+                    exit = if (reducedMotion) ExitTransition.None else shrinkVertically() + fadeOut()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(top = LutealSpacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)
+                    ) {
+                        if (!state.hasAccount) {
+                            Text(
+                                text = stringResource(R.string.settings_sync_server_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            var baseUrlDraft by rememberSaveable(state.storedBaseUrl) {
+                                mutableStateOf(state.storedBaseUrl)
+                            }
+                            OutlinedTextField(
+                                value = baseUrlDraft,
+                                onValueChange = { baseUrlDraft = it },
+                                label = { Text(stringResource(R.string.settings_sync_base_url_label)) },
+                                placeholder = { Text(BuildConfig.SYNC_BASE_URL) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            LutealSecondaryButton(
+                                text = stringResource(R.string.settings_sync_save),
+                                onClick = { onSave(baseUrlDraft) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(R.string.settings_partner_server_connected_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PartnerLocalDataCard(
+    wipeState: DataWipeState,
+    onWipeRequested: () -> Unit,
+    onDismissWipeState: () -> Unit
+) {
+    LutealCard(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)) {
+            Text(
+                text = stringResource(R.string.settings_wipe_title),
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                text = stringResource(R.string.settings_partner_wipe_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            LutealSecondaryButton(
+                text = when (wipeState) {
+                    is DataWipeState.Loading -> stringResource(R.string.settings_wipe_in_progress)
+                    else -> stringResource(R.string.settings_wipe_action)
+                },
+                onClick = onWipeRequested,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = wipeState !is DataWipeState.Loading
+            )
+            when (wipeState) {
+                is DataWipeState.Success -> Text(
+                    text = stringResource(R.string.settings_wipe_success),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                is DataWipeState.Error -> Column(
+                    verticalArrangement = Arrangement.spacedBy(LutealSpacing.xxs)
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_wipe_error),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    TextButton(onClick = onDismissWipeState) {
+                        Text(text = stringResource(R.string.action_close))
+                    }
+                }
+                else -> Unit
+            }
+        }
+    }
+}
+
 /**
  * Hiding the tab never touches the link, so someone still in a Duo is told
  * the link stays active before the tab disappears.
@@ -1998,47 +2343,6 @@ private fun SyncCard(
     }
 }
 
-private fun formatRecoveryCodeForDisplay(code: String): String {
-    if (!code.startsWith("LTL2-")) return code
-    val groups = code.split("-")
-    return if (groups.size == 8) {
-        groups.take(4).joinToString("-") + "\n" + groups.drop(4).joinToString("-")
-    } else {
-        code
-    }
-}
-
-@Composable
-private fun RecoveryCodeBox(code: String) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(
-            text = formatRecoveryCodeForDisplay(code),
-            style = MaterialTheme.typography.titleSmall,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = LutealSpacing.md, vertical = LutealSpacing.sm)
-        )
-    }
-}
-
-private fun copySensitiveRecoveryCode(context: Context, label: String, code: String) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-    if (clipboard != null) {
-        val clip = android.content.ClipData.newPlainText(label, code).apply {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                description.extras = android.os.PersistableBundle().apply {
-                    putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
-                }
-            }
-        }
-        clipboard.setPrimaryClip(clip)
-    }
-}
-
 @Composable
 private fun AccountCodeSection(state: SettingsSyncUiState, getAccountCode: () -> String?) {
     val accountCode = remember(state.hasAccount, state.authVersion, state.accountCode, state.lastSyncedEpochMillis) {
@@ -2089,93 +2393,6 @@ private fun AccountCodeSection(state: SettingsSyncUiState, getAccountCode: () ->
             )
         }
     }
-}
-
-@Composable
-private fun V2RegistrationDialog(
-    state: V2RegistrationState,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    if (state is V2RegistrationState.Idle) return
-
-    val context = LocalContext.current
-    val codeLabel = stringResource(R.string.settings_sync_account_code_title)
-    val recoveryCode = when (state) {
-        is V2RegistrationState.ReviewCode -> state.recoveryCode
-        is V2RegistrationState.Submitting -> state.recoveryCode
-        is V2RegistrationState.Error -> state.recoveryCode
-        V2RegistrationState.Idle -> ""
-    }
-    var acknowledged by rememberSaveable(recoveryCode) { mutableStateOf(false) }
-    var copied by remember(recoveryCode) { mutableStateOf(false) }
-    val submitting = state is V2RegistrationState.Submitting
-
-    AlertDialog(
-        onDismissRequest = { if (!submitting) onDismiss() },
-        title = { Text(stringResource(R.string.settings_sync_setup_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)) {
-                Text(
-                    text = stringResource(R.string.settings_sync_setup_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                RecoveryCodeBox(code = recoveryCode)
-                LutealSecondaryButton(
-                    text = if (copied) stringResource(R.string.settings_sync_account_code_copied)
-                    else stringResource(R.string.settings_sync_account_code_copy),
-                    onClick = {
-                        copySensitiveRecoveryCode(context, codeLabel, recoveryCode)
-                        copied = true
-                    },
-                    enabled = !submitting,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                LutealCheckboxRow(
-                    title = stringResource(R.string.settings_sync_setup_checkbox),
-                    checked = acknowledged,
-                    onCheckedChange = { if (!submitting) acknowledged = it }
-                )
-                if (submitting) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LutealSpacing.sm)
-                    ) {
-                        CircularProgressIndicator()
-                        Text(
-                            text = stringResource(R.string.settings_sync_setup_in_progress),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-                if (state is V2RegistrationState.Error) {
-                    val errText = state.messageResId?.let { stringResource(it) } ?: state.message.orEmpty()
-                    Text(
-                        text = errText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                enabled = acknowledged && !submitting
-            ) {
-                Text(stringResource(R.string.settings_sync_setup_confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                enabled = !submitting
-            ) {
-                Text(stringResource(R.string.action_close))
-            }
-        }
-    )
 }
 
 @Composable

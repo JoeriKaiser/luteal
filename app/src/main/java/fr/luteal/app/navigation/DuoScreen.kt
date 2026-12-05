@@ -80,6 +80,7 @@ import fr.luteal.core.designsystem.theme.LutealSpacing
 import fr.luteal.app.widget.WidgetFreshness
 import fr.luteal.core.model.CurrentCyclePhase
 import fr.luteal.core.model.QuickSupportNudges
+import fr.luteal.core.model.UserRole
 import fr.luteal.core.network.contract.models.GrantField
 import fr.luteal.core.network.contract.models.SupportKind
 import fr.luteal.core.network.contract.models.SupportRequest
@@ -97,19 +98,31 @@ import java.time.LocalDate
 @Composable
 fun DuoScreen(
     onOpenSettings: () -> Unit,
+    userRole: UserRole = UserRole.PRIMARY_TRACKER,
     viewModel: DuoViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
     var showGuideSheet by remember { mutableStateOf(false) }
-    // Reload every time the Duo tab is opened. The ViewModel is Activity-scoped
-    // and survives tab switches, so without this it keeps showing whatever was
-    // true when it was first created - notably "synchronisation requise" after
-    // the user has since registered from Settings, which only a restart cleared.
+
+    // Reload every time the Duo tab enters composition so a registration done
+    // in Settings takes effect immediately without restarting the app.
+    LaunchedEffect(Unit) {
+        viewModel.refresh()
+    }
+
+    // Also refresh when returning from background (with resume cooldown in the
+    // ViewModel). Skip the synthetic ON_RESUME delivered on initial observer
+    // attach when the Activity is already resumed so tab entry refreshes once.
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
+        var skipInitialResume = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.refresh(fromResume = true)
+                if (skipInitialResume) {
+                    skipInitialResume = false
+                } else {
+                    viewModel.refresh(fromResume = true)
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -118,6 +131,9 @@ fun DuoScreen(
         }
     }
 
+    val isPartnerUnpaired = userRole == UserRole.PARTNER_VIEWER &&
+        (state.phase == DuoPhase.NoAccount || state.phase == DuoPhase.NoLink)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -125,11 +141,12 @@ fun DuoScreen(
             .padding(horizontal = LutealSpacing.md, vertical = LutealSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(LutealSpacing.md)
     ) {
-        val subtitleRes = when (state.phase) {
-            DuoPhase.NoAccount, DuoPhase.NoLink -> R.string.duo_subtitle
-            DuoPhase.InvitationPending -> R.string.duo_subtitle_pending
-            DuoPhase.TrackerActive -> R.string.duo_subtitle_tracker
-            DuoPhase.PartnerActive -> R.string.duo_subtitle_partner
+        val subtitleRes = when {
+            isPartnerUnpaired -> R.string.duo_subtitle_partner_setup
+            state.phase == DuoPhase.NoAccount || state.phase == DuoPhase.NoLink -> R.string.duo_subtitle
+            state.phase == DuoPhase.InvitationPending -> R.string.duo_subtitle_pending
+            state.phase == DuoPhase.TrackerActive -> R.string.duo_subtitle_tracker
+            else -> R.string.duo_subtitle_partner
         }
         ScreenHeader(
             title = stringResource(R.string.duo_title),
@@ -161,20 +178,29 @@ fun DuoScreen(
             }
         }
 
-        when (state.phase) {
-            DuoPhase.NoAccount -> NoAccountSection(onOpenSettings = onOpenSettings)
-            DuoPhase.NoLink -> NoLinkSection(
-                onCreateInvitation = { viewModel.createInvitation() },
-                onAcceptCode = { viewModel.acceptInvitation(it) }
+        when {
+            isPartnerUnpaired -> PartnerJoinSection(
+                hasAccount = state.phase != DuoPhase.NoAccount,
+                isLoading = state.isLoading,
+                onAcceptLink = { viewModel.acceptInvitation(it, allowAutoRegister = true) },
+                onOpenSettings = onOpenSettings
             )
-            DuoPhase.InvitationPending -> InvitationPendingSection(
+            state.phase == DuoPhase.NoAccount -> NoAccountSection(
+                onCreateAccount = { viewModel.beginV2Registration() },
+                onOpenSettings = onOpenSettings
+            )
+            state.phase == DuoPhase.NoLink -> NoLinkSection(
+                onCreateInvitation = { viewModel.createInvitation() },
+                onAcceptCode = { viewModel.acceptInvitation(it, allowAutoRegister = false) }
+            )
+            state.phase == DuoPhase.InvitationPending -> InvitationPendingSection(
                 state = state,
                 onToggleGrant = { field, granted -> viewModel.toggleGrant(field, granted) },
                 onTogglePillSharing = { granted -> viewModel.togglePillStatusSharing(granted) },
                 pairingCode = state.shareableUrl ?: state.invitation?.pairingCode,
                 onCancel = { viewModel.revokeLink() }
             )
-            DuoPhase.TrackerActive -> TrackerActiveSection(
+            state.phase == DuoPhase.TrackerActive -> TrackerActiveSection(
                 state = state,
                 onToggleGrant = { field, granted -> viewModel.toggleGrant(field, granted) },
                 onTogglePillSharing = { granted -> viewModel.togglePillStatusSharing(granted) },
@@ -186,7 +212,7 @@ fun DuoScreen(
                 isSendingSupport = state.isSendingSupport,
                 onOpenGuideSheet = { showGuideSheet = true }
             )
-            DuoPhase.PartnerActive -> PartnerActiveSection(
+            state.phase == DuoPhase.PartnerActive -> PartnerActiveSection(
                 state = state,
                 onTogglePartnerPillReminder = { viewModel.togglePartnerPillReminder(it) },
                 onTogglePartnerPillTakenAlert = { viewModel.togglePartnerPillTakenAlert(it) },
@@ -201,29 +227,99 @@ fun DuoScreen(
             )
         }
 
+        V2RegistrationDialog(
+            state = state.registrationState,
+            onConfirm = viewModel::confirmV2Registration,
+            onDismiss = viewModel::dismissV2Registration
+        )
+
         if (showGuideSheet) {
             CyclePhasesGuideSheet(onDismiss = { showGuideSheet = false })
         }
     }
 }
 
-// --- No account: sync is a prerequisite -------------------------------------
+// --- Partner setup: paste link in place -------------------------------------
 
 @Composable
-private fun NoAccountSection(onOpenSettings: () -> Unit) {
+private fun PartnerJoinSection(
+    hasAccount: Boolean,
+    isLoading: Boolean,
+    onAcceptLink: (String) -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    var linkInput by remember { mutableStateOf("") }
+
+    Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.md)) {
+        LutealCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)) {
+                Text(
+                    text = stringResource(R.string.duo_partner_join_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = stringResource(R.string.duo_partner_join_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (!hasAccount) {
+                    Text(
+                        text = stringResource(R.string.duo_partner_join_auto_account_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                OutlinedTextField(
+                    value = linkInput,
+                    onValueChange = { linkInput = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    enabled = !isLoading,
+                    label = { Text(stringResource(R.string.duo_code_label)) },
+                    placeholder = { Text(stringResource(R.string.duo_code_hint)) }
+                )
+                LutealPrimaryButton(
+                    text = stringResource(R.string.duo_accept),
+                    onClick = { onAcceptLink(linkInput.trim()) },
+                    modifier = Modifier.fillMaxWidth(),
+                    loading = isLoading,
+                    enabled = linkInput.isNotBlank() && !isLoading
+                )
+                TextButton(
+                    onClick = onOpenSettings,
+                    enabled = !isLoading
+                ) {
+                    Text(text = stringResource(R.string.duo_partner_server_settings_action))
+                }
+            }
+        }
+    }
+}
+
+// --- No account (tracker): create account in place --------------------------
+
+@Composable
+private fun NoAccountSection(
+    onCreateAccount: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
     Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.lg)) {
-        // This was a single card telling the user to go somewhere else, with
-        // no way to get there and nothing explaining what they would be
-        // turning on. Duo is a first-class surface and its empty state has to
-        // carry the proposition, not defer it.
         LutealEmptyState(
             title = stringResource(R.string.duo_no_account_title),
             body = stringResource(R.string.duo_no_account_body),
-            actionText = stringResource(R.string.duo_no_account_action),
-            onAction = onOpenSettings,
+            actionText = stringResource(R.string.duo_no_account_create_action),
+            onAction = onCreateAccount,
             icon = Icons.Rounded.Favorite,
             modifier = Modifier.padding(top = LutealSpacing.md)
         )
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            TextButton(onClick = onOpenSettings) {
+                Text(text = stringResource(R.string.duo_no_account_settings_action))
+            }
+        }
         LutealCard(
             modifier = Modifier.fillMaxWidth(),
             emphasis = LutealCardEmphasis.QUIET

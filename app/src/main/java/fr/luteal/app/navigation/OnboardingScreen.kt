@@ -73,7 +73,17 @@ fun OnboardingScreen(
         )
     }
 
-    val totalSteps = 5
+    val steps = onboardingStepsFor(selectedRole)
+    val safeIndex = step.coerceIn(0, steps.lastIndex)
+    val currentStep = steps[safeIndex]
+    val totalSteps = steps.size
+    val finishOnboarding = {
+        if (selectedRole == UserRole.PARTNER_VIEWER) {
+            onComplete(UserRole.PARTNER_VIEWER, emptyMap(), null)
+        } else {
+            onComplete(selectedRole, focusMap.toMap(), selectedAgeBand?.id)
+        }
+    }
 
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -108,7 +118,7 @@ fun OnboardingScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "${step + 1} / $totalSteps",
+                            text = "${safeIndex + 1} / $totalSteps",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -131,12 +141,13 @@ fun OnboardingScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Column(modifier = Modifier.padding(vertical = LutealSpacing.lg)) {
-                        when (step) {
-                            0 -> WelcomeStep()
-                            1 -> RoleStep(selectedRole) { selectedRole = it }
-                            2 -> FocusStep(focusMap) { key, value -> focusMap[key] = value }
-                            3 -> AgeBandStep(selectedAgeBand) { selectedAgeBand = it }
-                            4 -> PrivacySummaryStep()
+                        when (currentStep) {
+                            OnboardingStep.WELCOME -> WelcomeStep()
+                            OnboardingStep.ROLE -> RoleStep(selectedRole) { selectedRole = it }
+                            OnboardingStep.FOCUS -> FocusStep(focusMap) { key, value -> focusMap[key] = value }
+                            OnboardingStep.AGE_BAND -> AgeBandStep(selectedAgeBand) { selectedAgeBand = it }
+                            OnboardingStep.PRIVACY -> PrivacySummaryStep()
+                            OnboardingStep.PARTNER_PRIVACY -> PartnerPrivacySummaryStep()
                         }
                     }
                 }
@@ -144,37 +155,37 @@ fun OnboardingScreen(
                 // Bottom Action Row
                 Column {
                     LutealPrimaryButton(
-                        text = if (step == totalSteps - 1) {
+                        text = if (safeIndex == totalSteps - 1) {
                             stringResource(R.string.onboarding_button_start)
                         } else {
                             stringResource(R.string.onboarding_button_next)
                         },
                         onClick = {
-                            if (step == totalSteps - 1) {
-                                onComplete(selectedRole, focusMap.toMap(), selectedAgeBand?.id)
+                            if (safeIndex == totalSteps - 1) {
+                                finishOnboarding()
                             } else {
-                                step++
+                                step = safeIndex + 1
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
                     )
-                    if (step > 0) {
+                    if (safeIndex > 0) {
                         Spacer(modifier = Modifier.height(LutealSpacing.sm))
                         LutealSecondaryButton(
                             text = stringResource(R.string.onboarding_button_back),
-                            onClick = { step-- },
+                            onClick = { step = safeIndex - 1 },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
 
-                    if (step < totalSteps - 1) {
+                    if (safeIndex < totalSteps - 1) {
                         Spacer(modifier = Modifier.height(LutealSpacing.sm))
                         Box(
                             modifier = Modifier.fillMaxWidth(),
                             contentAlignment = Alignment.Center
                         ) {
                             TextButton(
-                                onClick = { onComplete(selectedRole, focusMap.toMap(), selectedAgeBand?.id) }
+                                onClick = finishOnboarding
                             ) {
                                 Text(
                                     text = stringResource(R.string.onboarding_button_skip),
@@ -422,4 +433,81 @@ private fun PrivacySummaryStep() {
             }
         }
     }
+}
+
+@Composable
+private fun PartnerPrivacySummaryStep() {
+    Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)) {
+        Text(
+            text = stringResource(R.string.onboarding_partner_privacy_title),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold
+        )
+
+        LutealCard {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(LutealSpacing.sm),
+                verticalAlignment = Alignment.Top
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = LutealSpacing.xxs)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.xs)) {
+                    Text(
+                        text = stringResource(R.string.onboarding_partner_privacy_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        LutealCard {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(LutealSpacing.sm),
+                verticalAlignment = Alignment.Top
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = LutealSpacing.xxs)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.xs)) {
+                    Text(
+                        text = stringResource(R.string.onboarding_partner_privacy_server_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal enum class OnboardingStep {
+    WELCOME,
+    ROLE,
+    FOCUS,
+    AGE_BAND,
+    PRIVACY,
+    PARTNER_PRIVACY
+}
+
+internal fun onboardingStepsFor(role: UserRole): List<OnboardingStep> = when (role) {
+    UserRole.PRIMARY_TRACKER -> listOf(
+        OnboardingStep.WELCOME,
+        OnboardingStep.ROLE,
+        OnboardingStep.FOCUS,
+        OnboardingStep.AGE_BAND,
+        OnboardingStep.PRIVACY
+    )
+    UserRole.PARTNER_VIEWER -> listOf(
+        OnboardingStep.WELCOME,
+        OnboardingStep.ROLE,
+        OnboardingStep.PARTNER_PRIVACY
+    )
 }
