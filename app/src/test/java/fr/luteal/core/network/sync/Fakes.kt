@@ -278,6 +278,11 @@ class FakeApiClient : FolicularApiClient {
     var exportResult: SealedExportResult? = null
     var upgradeHandler: (suspend (AccountUpgradeRequestWire) -> AccountUpgradeResultWire)? = null
 
+    var registerV2Error: Throwable? = null
+    var acceptLinkHandler: (suspend (String, String) -> fr.luteal.core.network.contract.models.AcceptLink201Response)? = null
+    var duoViewHandler: (suspend (String) -> fr.luteal.core.network.contract.models.DuoView)? = null
+    var listLinksHandler: (suspend (String) -> fr.luteal.core.network.contract.models.ListLinks200Response)? = null
+
     /** Runs inside [syncPush] before the result is returned: simulates a
      * local edit landing during the network round trip. */
     var onPush: (suspend () -> Unit)? = null
@@ -304,6 +309,7 @@ class FakeApiClient : FolicularApiClient {
         registerCalls++
         registerV2AuthKeys += authKeyHex
         if (inviteCode != null) registerInviteCodes += inviteCode
+        registerV2Error?.let { throw it }
         return registerV2Result ?: RegisterV2Result(
             accountId = registerResponse.account.id.toString(),
             authVersion = AuthVersion.V2,
@@ -349,15 +355,18 @@ class FakeApiClient : FolicularApiClient {
     override suspend fun createInvitation(deviceToken: String) =
         throw UnsupportedOperationException("not used in sync tests")
     override suspend fun acceptLink(deviceToken: String, pairingCode: String) =
-        throw UnsupportedOperationException("not used in sync tests")
+        acceptLinkHandler?.invoke(deviceToken, pairingCode)
+            ?: throw UnsupportedOperationException("not used in sync tests")
     override suspend fun listLinks(deviceToken: String) =
-        throw UnsupportedOperationException("not used in sync tests")
+        listLinksHandler?.invoke(deviceToken)
+            ?: throw UnsupportedOperationException("not used in sync tests")
     override suspend fun patchGrants(deviceToken: String, linkId: String, field: fr.luteal.core.network.contract.models.GrantField, granted: Boolean) =
         throw UnsupportedOperationException("not used in sync tests")
     override suspend fun revokeLink(deviceToken: String, linkId: String) =
         throw UnsupportedOperationException("not used in sync tests")
     override suspend fun duoView(deviceToken: String) =
-        throw UnsupportedOperationException("not used in sync tests")
+        duoViewHandler?.invoke(deviceToken)
+            ?: throw UnsupportedOperationException("not used in sync tests")
     override suspend fun addDevice(accountCode: String, deviceName: String) =
         throw UnsupportedOperationException("not used in sync tests")
     override suspend fun putDuoPayload(deviceToken: String, payload: String) =

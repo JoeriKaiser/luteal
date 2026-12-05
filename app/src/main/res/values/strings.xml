@@ -430,9 +430,16 @@
     <string name="crash_dialog_text">The app stopped unexpectedly. You can send a crash report to help diagnose the issue. No personal tracking data is included.</string>
     <string name="crash_dialog_comment">Describe what you were doing (optional)</string>
     <string name="crash_mail_body">Thank you for helping us improve Luteal. The technical report is attached below.</string>
-    <string name="duo_no_account_title">Sync required</string>
-    <string name="duo_no_account_body">Turn on sync in settings to create a Duo link with your partner.</string>
+    <string name="duo_no_account_title">Encrypted account required</string>
+    <string name="duo_no_account_body">Duo needs an encrypted sync account on this device so updates can reach your partner. Create one here or restore an existing account in settings.</string>
     <string name="duo_no_account_action">Open settings</string>
+    <string name="duo_no_account_create_action">Create encrypted account</string>
+    <string name="duo_no_account_settings_action">Restore an account or change server</string>
+    <string name="duo_subtitle_partner_setup">Paste your partner’s sharing link to receive what they choose to share.</string>
+    <string name="duo_partner_join_title">Join your partner’s Duo</string>
+    <string name="duo_partner_join_body">Paste the full sharing link your partner sent you here. Do not open it in a web browser.</string>
+    <string name="duo_partner_join_auto_account_note">Tapping Join automatically connects this device to the Luteal server. No recovery code is needed because this device stores no personal journal; if you reinstall or change phones, simply ask your partner for a new link.</string>
+    <string name="duo_partner_server_settings_action">Using a self-hosted server? Open settings</string>
     <string name="duo_explainer_title">What Duo lets you do</string>
     <string name="duo_explainer_sharing">You choose every piece of information you share, one by one.</string>
     <string name="duo_explainer_reversible">You can withdraw access or break the link at any time.</string>
@@ -443,7 +450,7 @@
     <string name="duo_code_label">Sharing link</string>
     <string name="duo_accept">Join</string>
     <string name="duo_pending_title">Waiting for your partner</string>
-    <string name="duo_pending_body">Share this link with your partner. It is valid for 7 days and can only be used once.</string>
+    <string name="duo_pending_body">Send this link to your partner and ask them to paste it into Luteal’s Duo tab (not in a web browser). It is valid for 7 days and can only be used once.</string>
     <string name="duo_code_copy">Copy link</string>
     <string name="duo_code_copied">Link copied</string>
     <string name="duo_connected_tracker">Duo link active (main tracker)</string>
@@ -464,7 +471,7 @@
     <string name="duo_preview_no_grants">No categories enabled yet. Turn on categories above to share them with your partner.</string>
     <string name="duo_view_no_observations">No observations recorded today for the shared categories.</string>
     <string name="duo_key_missing">The key for this Duo link is not available on this device. Shared data cannot be decrypted here. Create the link with your partner again.</string>
-    <string name="duo_share_link_note">Share the full link: it contains the encryption key, which is never sent to the server.</string>
+    <string name="duo_share_link_note">Share the full link and paste it directly inside Luteal: it contains the encryption key, which is never sent to the server.</string>
     <string name="duo_support_title">Support requests</string>
     <string name="duo_support_empty">No support requests yet. Active requests from your partner will appear here.</string>
     <string name="duo_support_send">Send</string>
@@ -919,4 +926,20 @@
     <string name="thermal_chart_pill_disabled">Thermal shift confirmation is disabled while pill tracking is active because hormonal contraception alters basal body temperature.</string>
     <string name="settings_health_data_notice_title">Health data and personal scope</string>
     <string name="settings_health_data_notice_body">Cycle records are sensitive health data (GDPR Article 9). Luteal stores them locally by default with no third-party analytics or advertising SDKs, and online sync stays opt-in. This app is a personal observation tool, not a medical device or clinical service.</string>
+    <string name="onboarding_partner_privacy_title">How Duo partner mode works</string>
+    <string name="onboarding_partner_privacy_body">This mode keeps only Duo and essential settings. No personal cycle journal is tracked on this device, and you only see the categories your partner explicitly chooses to share.</string>
+    <string name="onboarding_partner_privacy_server_body">No server is contacted until you paste a sharing link in the Duo tab. If you ever reinstall or switch phones, you only need a new link from your partner.</string>
+    <string name="settings_role_title">App mode</string>
+    <string name="settings_role_body">Switch between personal cycle tracking and Duo partner mode at any time. Switching to partner mode hides tracking tabs without deleting your local data.</string>
+    <string name="settings_role_switch_tracker_title">Switch to personal tracking?</string>
+    <string name="settings_role_switch_tracker_body">This will show the Today and Journal tabs along with full tracking settings on this device.</string>
+    <string name="settings_role_switch_tracker_body_with_account">This will show the Today and Journal tabs and enable personal sync under this device’s connected account. Open Settings &gt; Sync right after switching to save your recovery code, as nobody can reset it.</string>
+    <string name="settings_role_switch_tracker_confirm">Switch to tracking</string>
+    <string name="settings_partner_connection_title">Duo connection</string>
+    <string name="settings_partner_connection_connected">Connected to the Duo server</string>
+    <string name="settings_partner_connection_not_connected">Not connected yet</string>
+    <string name="settings_partner_connection_note">This device holds no personal journal, so there is no recovery code to store. If you reinstall Luteal or change phones, ask your partner for a new sharing link.</string>
+    <string name="settings_partner_server_disclosure_title">Server address</string>
+    <string name="settings_partner_server_connected_note">To switch to a different server after connecting, erase local data below first and then paste a new link from your partner.</string>
+    <string name="settings_partner_wipe_body">Immediately deletes cached Duo data, settings, and device keys from this phone.</string>
 </resources>

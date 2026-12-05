@@ -434,9 +434,16 @@
     <string name="crash_dialog_text">La aplicación se ha cerrado de forma inesperada. Puedes enviar un informe de error para ayudar a encontrar la causa. No incluye ningún dato personal de seguimiento.</string>
     <string name="crash_dialog_comment">Describe qué estabas haciendo (opcional)</string>
     <string name="crash_mail_body">Gracias por ayudarnos a mejorar Luteal. El informe técnico va adjunto a continuación.</string>
-    <string name="duo_no_account_title">Sincronización necesaria</string>
-    <string name="duo_no_account_body">Activa la sincronización en los ajustes para crear un vínculo Duo con tu pareja.</string>
+    <string name="duo_no_account_title">Cuenta cifrada necesaria</string>
+    <string name="duo_no_account_body">Duo necesita una cuenta de sincronización cifrada en este dispositivo para enviar tus actualizaciones a tu pareja. Crea una aquí o restaura una cuenta existente en los ajustes.</string>
     <string name="duo_no_account_action">Abrir ajustes</string>
+    <string name="duo_no_account_create_action">Crear cuenta cifrada</string>
+    <string name="duo_no_account_settings_action">Restaurar una cuenta o cambiar de servidor</string>
+    <string name="duo_subtitle_partner_setup">Pega el enlace de tu pareja para recibir lo que decida compartir.</string>
+    <string name="duo_partner_join_title">Unirse al Duo de tu pareja</string>
+    <string name="duo_partner_join_body">Pega aquí el enlace completo que te ha enviado tu pareja. No lo abras en un navegador web.</string>
+    <string name="duo_partner_join_auto_account_note">Al pulsar Unirse, este dispositivo se conecta automáticamente al servidor de Luteal. No necesitas guardar ningún código de recuperación porque este dispositivo no guarda un diario personal; si reinstalas o cambias de teléfono, basta con pedir un enlace nuevo.</string>
+    <string name="duo_partner_server_settings_action">¿Usas un servidor propio? Abrir ajustes</string>
     <string name="duo_explainer_title">Qué te permite hacer Duo</string>
     <string name="duo_explainer_sharing">Eliges uno a uno cada dato que compartes.</string>
     <string name="duo_explainer_reversible">Puedes retirar el acceso o romper el vínculo cuando quieras.</string>
@@ -447,7 +454,7 @@
     <string name="duo_code_label">Enlace para compartir</string>
     <string name="duo_accept">Unirse</string>
     <string name="duo_pending_title">Esperando a tu pareja</string>
-    <string name="duo_pending_body">Comparte este enlace de invitación con tu pareja. Es válido durante 7 días y solo se puede usar una vez.</string>
+    <string name="duo_pending_body">Envía este enlace a tu pareja y pídele que lo pegue en la pestaña Duo de Luteal (no en un navegador web). Es válido durante 7 días y solo se puede usar una vez.</string>
     <string name="duo_code_copy">Copiar enlace</string>
     <string name="duo_code_copied">Enlace copiado</string>
     <string name="duo_connected_tracker">Vínculo Duo activo (seguimiento principal)</string>
@@ -468,7 +475,7 @@
     <string name="duo_preview_no_grants">Aún no hay categorías activadas. Activa categorías arriba para compartirlas con tu pareja.</string>
     <string name="duo_view_no_observations">Hoy no hay observaciones registradas en las categorías compartidas.</string>
     <string name="duo_key_missing">La clave de este vínculo Duo no está disponible en este dispositivo. Los datos compartidos no se pueden descifrar aquí. Vuelve a crear el vínculo con tu pareja.</string>
-    <string name="duo_share_link_note">Comparte el enlace completo: contiene la clave de cifrado, que nunca se envía al servidor.</string>
+    <string name="duo_share_link_note">Comparte el enlace completo para pegarlo directamente en Luteal: contiene la clave de cifrado, que nunca se envía al servidor.</string>
     <string name="duo_support_title">Peticiones de apoyo</string>
     <string name="duo_support_empty">Aún no hay peticiones de apoyo. Las peticiones activas de tu pareja aparecerán aquí.</string>
     <string name="duo_support_send">Enviar</string>
@@ -932,4 +939,20 @@
     <string name="thermal_chart_pill_disabled">La confirmación de la subida de temperatura está desactivada mientras el seguimiento de la píldora esté activo, porque la anticoncepción hormonal modifica la temperatura basal.</string>
     <string name="settings_health_data_notice_title">Datos de salud y uso personal</string>
     <string name="settings_health_data_notice_body">Los registros de tu ciclo son datos de salud sensibles (artículo 9 del RGPD). Luteal los guarda localmente por defecto sin SDK de análisis ni publicidad de terceros, y la sincronización en línea es opcional. Esta aplicación es una herramienta personal de observación, no un producto sanitario ni un servicio clínico.</string>
+    <string name="onboarding_partner_privacy_title">Cómo funciona el modo pareja</string>
+    <string name="onboarding_partner_privacy_body">Este modo mantiene solo Duo y los ajustes esenciales. No se registra ningún diario de ciclo en este dispositivo y solo verás las categorías que tu pareja decida compartir.</string>
+    <string name="onboarding_partner_privacy_server_body">No se contacta con ningún servidor hasta que pegues un enlace para compartir en la pestaña Duo. Si reinstalas la aplicación o cambias de teléfono, solo necesitas un nuevo enlace de tu pareja.</string>
+    <string name="settings_role_title">Modo de la aplicación</string>
+    <string name="settings_role_body">Cambia en cualquier momento entre seguimiento personal y modo pareja Duo. Cambiar a modo pareja oculta las pestañas de seguimiento sin borrar tus datos locales.</string>
+    <string name="settings_role_switch_tracker_title">¿Cambiar a seguimiento personal?</string>
+    <string name="settings_role_switch_tracker_body">Se mostrarán las pestañas Hoy y Diario junto con todos los ajustes de seguimiento en este dispositivo.</string>
+    <string name="settings_role_switch_tracker_body_with_account">Se mostrarán las pestañas Hoy y Diario y se activará la sincronización personal con la cuenta ya conectada en este dispositivo. Abre Ajustes &gt; Sincronización justo después para guardar tu código de recuperación, ya que nadie puede restablecerlo.</string>
+    <string name="settings_role_switch_tracker_confirm">Cambiar a seguimiento</string>
+    <string name="settings_partner_connection_title">Conexión Duo</string>
+    <string name="settings_partner_connection_connected">Conectado al servidor Duo</string>
+    <string name="settings_partner_connection_not_connected">Todavía sin conexión</string>
+    <string name="settings_partner_connection_note">Este dispositivo no guarda un diario personal, así que no hay ningún código de recuperación que custodiar. Si reinstalas Luteal o cambias de teléfono, pide un nuevo enlace a tu pareja.</string>
+    <string name="settings_partner_server_disclosure_title">Dirección del servidor</string>
+    <string name="settings_partner_server_connected_note">Para cambiar a otro servidor después de conectarte, borra primero los datos locales abajo y pega después un nuevo enlace de tu pareja.</string>
+    <string name="settings_partner_wipe_body">Elimina de inmediato los datos Duo en caché, los ajustes y las claves guardadas en este dispositivo.</string>
 </resources>

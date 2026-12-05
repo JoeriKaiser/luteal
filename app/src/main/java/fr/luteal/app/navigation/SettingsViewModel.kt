@@ -13,6 +13,7 @@ import fr.luteal.core.data.seed.TestDataSeeder
 import fr.luteal.core.model.AgeBand
 import fr.luteal.core.model.SyncMode
 import fr.luteal.core.model.TrackingContext
+import fr.luteal.core.model.UserRole
 import fr.luteal.core.network.LegacyServerUnsupportedException
 import fr.luteal.core.network.auth.AuthVersion
 import fr.luteal.core.network.auth.SyncCredentialStore
@@ -24,6 +25,8 @@ import fr.luteal.core.network.crypto.RecordSealer
 import fr.luteal.core.network.sync.AccountUpgradeManager
 import fr.luteal.core.network.sync.AccountUpgradeOutcome
 import fr.luteal.core.network.sync.FolicularApiClientFactory
+import fr.luteal.core.network.sync.ForeignAccountBoundException
+import fr.luteal.core.network.sync.SyncAccountRegistrar
 import fr.luteal.core.network.sync.SyncCursorStore
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
@@ -89,6 +92,7 @@ class SettingsViewModel @Inject constructor(
     private val cursorStore: SyncCursorStore,
     private val recordSealer: RecordSealer,
     private val accountUpgradeManager: AccountUpgradeManager,
+    private val syncAccountRegistrar: SyncAccountRegistrar,
     private val dataExportManager: DataExportManager,
     private val dataImportManager: DataImportManager,
     private val localDataPurgeManager: LocalDataPurgeManager,
@@ -178,6 +182,10 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun refreshSyncSnapshot() {
+        refreshCredentialsSnapshot()
+    }
+
     private fun refreshCredentialsSnapshot() {
         val creds = credentialStore.load()
         _syncUiState.update {
@@ -244,13 +252,24 @@ class SettingsViewModel @Inject constructor(
             notificationCustomTitle = preferences.notificationCustomTitle,
             notificationCustomBody = preferences.notificationCustomBody,
             temperatureUnit = preferences.temperatureUnit,
-            isDuoEnabled = preferences.duoEnabled
+            isDuoEnabled = preferences.duoEnabled,
+            userRole = UserRole.fromName(preferences.userRole)
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = SettingsSyncUiState()
     )
+
+    fun setUserRole(role: UserRole) {
+        viewModelScope.launch {
+            userRepository.updateUserRole(role)
+            if (role == UserRole.PARTNER_VIEWER) {
+                userRepository.setDuoEnabled(true)
+            }
+            notificationScheduler.reconcileAllSchedules()
+        }
+    }
 
     fun setOnlineSyncEnabled(enabled: Boolean) {
         viewModelScope.launch {
@@ -354,34 +373,13 @@ class SettingsViewModel @Inject constructor(
 
     fun confirmV2Registration() {
         val code = (registrationState.value as? V2RegistrationState.ReviewCode)?.recoveryCode
+            ?: (registrationState.value as? V2RegistrationState.Error)?.recoveryCode
             ?: savedStateHandle.get<String>(KEY_REG_DRAFT_CODE)
             ?: return
         viewModelScope.launch {
             registrationState.value = V2RegistrationState.Submitting(code)
             runCatching {
-                val boundAccount = cursorStore.getDatasetAccountId()
-                if (boundAccount != null) {
-                    throw ForeignAccountRestore()
-                }
-                val normalized = AccountCodeV2.normalizeDisplay(code)
-                val authKeyHex = RecordCrypto.deriveV2AuthKeyHex(normalized)
-                val client = apiClientFactory.create(cursorStore.getBaseUrl())
-                val result = client.registerV2(
-                    authKeyHex = authKeyHex,
-                    deviceName = cursorStore.getDeviceLabel()
-                )
-                credentialStore.save(
-                    SyncCredentials(
-                        accountId = result.accountId,
-                        accountCode = normalized,
-                        deviceToken = result.deviceToken,
-                        authVersion = AuthVersion.V2
-                    )
-                )
-                recordSealer.invalidate()
-                cursorStore.setDatasetAccountId(result.accountId)
-                cursorStore.setBoundBaseUrl(cursorStore.getBaseUrl())
-                userRepository.updateSyncMode(SyncMode.ONLINE_CLOUD)
+                syncAccountRegistrar.registerV2(code)
             }.onSuccess {
                 savedStateHandle.remove<String>(KEY_REG_DRAFT_CODE)
                 registrationState.value = V2RegistrationState.Idle
@@ -390,7 +388,7 @@ class SettingsViewModel @Inject constructor(
                 autoSyncCoordinator.reconcile()
             }.onFailure { err ->
                 registrationState.value = when (err) {
-                    is ForeignAccountRestore -> V2RegistrationState.Error(
+                    is ForeignAccountBoundException -> V2RegistrationState.Error(
                         recoveryCode = code,
                         messageResId = R.string.settings_recovery_error_foreign_account
                     )
@@ -583,7 +581,7 @@ class SettingsViewModel @Inject constructor(
                 }
                 val bound = cursorStore.getDatasetAccountId()
                 if (bound != null && bound != result.accountId) {
-                    throw ForeignAccountRestore()
+                    throw ForeignAccountBoundException()
                 }
                 credentialStore.clearPendingUpgradeCode()
                 credentialStore.clear()
@@ -615,7 +613,7 @@ class SettingsViewModel @Inject constructor(
                             AccountCodeV2.ErrorReason.INVALID_FORMAT -> R.string.settings_recovery_error_format
                         }
                     )
-                    is ForeignAccountRestore -> RecoveryState.Error(
+                    is ForeignAccountBoundException -> RecoveryState.Error(
                         messageResId = R.string.settings_recovery_error_foreign_account
                     )
                     is LegacyServerUnsupportedException -> RecoveryState.Error(
@@ -1058,7 +1056,8 @@ data class SettingsSyncUiState(
     val notificationCustomTitle: String = "",
     val notificationCustomBody: String = "",
     val temperatureUnit: String = "CELSIUS",
-    val isDuoEnabled: Boolean = true
+    val isDuoEnabled: Boolean = true,
+    val userRole: UserRole = UserRole.PRIMARY_TRACKER
 )
 
 /** Text drafts held together so [combine] stays within its five-flow limit. */
@@ -1092,5 +1091,3 @@ sealed interface TestDataActionState {
     data object SuccessCleared : TestDataActionState
     data class Error(val message: String? = null, @param:StringRes val messageResId: Int? = null) : TestDataActionState
 }
-
-private class ForeignAccountRestore : Exception()

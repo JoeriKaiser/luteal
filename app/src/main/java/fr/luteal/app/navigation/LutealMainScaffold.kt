@@ -48,6 +48,7 @@ import fr.luteal.app.LutealViewModel
 import fr.luteal.app.R
 import fr.luteal.core.model.ObservationCatalog
 import fr.luteal.core.model.TemperatureUnit
+import fr.luteal.core.model.UserRole
 import java.time.LocalDate
 
 @Composable
@@ -67,9 +68,16 @@ fun LutealMainScaffold(
     val context = LocalContext.current
     val saveError = stringResource(R.string.save_error)
     val saveSuccess = stringResource(R.string.save_success_local)
+    val userRole = UserRole.fromName(uiState.preferences.userRole)
     val isDuoEnabled = uiState.preferences.duoEnabled
-    val destinations = visibleDestinations(isDuoEnabled)
-    val currentDestination = selectedDestination.takeIf { it in destinations } ?: LutealDestination.TODAY
+    val destinations = visibleDestinations(userRole, isDuoEnabled)
+    val currentDestination = selectedDestination.takeIf { it in destinations } ?: defaultDestination(userRole)
+
+    LaunchedEffect(destinations) {
+        if (selectedDestination !in destinations) {
+            selectedDestination = defaultDestination(userRole)
+        }
+    }
 
     LaunchedEffect(pendingImportJson, uiState.preferences.hasCompletedOnboarding) {
         val json = pendingImportJson ?: return@LaunchedEffect
@@ -88,12 +96,16 @@ fun LutealMainScaffold(
         if (!uiState.preferences.hasCompletedOnboarding) return@LaunchedEffect
         when (destination) {
             fr.luteal.app.MainActivity.WIDGET_DESTINATION_TODAY -> {
-                selectedDestination = LutealDestination.TODAY
+                selectedDestination = defaultDestination(userRole)
             }
             fr.luteal.app.MainActivity.WIDGET_DESTINATION_TODAY_EDITOR -> {
-                selectedDestination = LutealDestination.TODAY
-                viewModel.clearEntrySaveState()
-                editorRequest = EditorRequest(uiState.today, startPeriodIntent = false)
+                if (userRole == UserRole.PARTNER_VIEWER) {
+                    selectedDestination = LutealDestination.DUO
+                } else {
+                    selectedDestination = LutealDestination.TODAY
+                    viewModel.clearEntrySaveState()
+                    editorRequest = EditorRequest(uiState.today, startPeriodIntent = false)
+                }
             }
             // The Duo widget and partner alerts only exist for someone in a
             // Duo, so opening one turns the tab back on rather than landing
@@ -186,6 +198,7 @@ fun LutealMainScaffold(
                                 onTogglePillTakenOnDate = viewModel::setPillTakenOnDate
                             )
                             LutealDestination.DUO -> DuoScreen(
+                                userRole = userRole,
                                 onOpenSettings = {
                                     selectedDestination = LutealDestination.SETTINGS
                                 }
@@ -296,8 +309,18 @@ internal fun LutealBottomNavigationBar(
     }
 }
 
-internal fun visibleDestinations(isDuoEnabled: Boolean): List<LutealDestination> =
-    LutealDestination.entries.filter { it != LutealDestination.DUO || isDuoEnabled }
+internal fun visibleDestinations(
+    userRole: UserRole = UserRole.PRIMARY_TRACKER,
+    isDuoEnabled: Boolean = true
+): List<LutealDestination> = when (userRole) {
+    UserRole.PARTNER_VIEWER -> listOf(LutealDestination.DUO, LutealDestination.SETTINGS)
+    UserRole.PRIMARY_TRACKER -> LutealDestination.entries.filter { it != LutealDestination.DUO || isDuoEnabled }
+}
+
+internal fun defaultDestination(userRole: UserRole): LutealDestination = when (userRole) {
+    UserRole.PARTNER_VIEWER -> LutealDestination.DUO
+    UserRole.PRIMARY_TRACKER -> LutealDestination.TODAY
+}
 
 private data class EditorRequest(
     val date: LocalDate,
