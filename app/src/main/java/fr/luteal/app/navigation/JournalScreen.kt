@@ -147,10 +147,9 @@ fun JournalScreen(
     var viewMode by rememberSaveable { mutableStateOf(initialViewMode) }
     val baseMonth = remember { YearMonth.from(state.today) }
     val pagerState = rememberPagerState(initialPage = 1200, pageCount = { 2400 })
-    val pagerMonth = remember(pagerState.currentPage) { baseMonth.plusMonths((pagerState.currentPage - 1200).toLong()) }
     var currentMonth by rememberSaveable { mutableStateOf(YearMonth.from(state.today)) }
-    LaunchedEffect(pagerState.currentPage) {
-        currentMonth = pagerMonth
+    LaunchedEffect(pagerState.settledPage) {
+        currentMonth = baseMonth.plusMonths((pagerState.settledPage - 1200).toLong())
     }
     var selectedDate by rememberSaveable { mutableStateOf(state.today) }
     var showMonthPicker by remember { mutableStateOf(false) }
@@ -407,22 +406,29 @@ fun JournalScreen(
                 )
             }
 
-            if (calendarProjection.recordedPeriodDaysCount > 0) {
-                item {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
-                    ) {
-                        Text(
-                            text = pluralStringResource(
-                                R.plurals.calendar_month_summary_period_days,
-                                calendarProjection.recordedPeriodDaysCount,
-                                calendarProjection.recordedPeriodDaysCount
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = LutealSpacing.sm, vertical = LutealSpacing.xs)
-                        )
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(40.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (calendarProjection.recordedPeriodDaysCount > 0) {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                        ) {
+                            Text(
+                                text = pluralStringResource(
+                                    R.plurals.calendar_month_summary_period_days,
+                                    calendarProjection.recordedPeriodDaysCount,
+                                    calendarProjection.recordedPeriodDaysCount
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = LutealSpacing.sm, vertical = LutealSpacing.xs)
+                            )
+                        }
                     }
                 }
             }
