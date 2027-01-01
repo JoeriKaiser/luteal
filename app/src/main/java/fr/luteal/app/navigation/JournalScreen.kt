@@ -147,10 +147,9 @@ fun JournalScreen(
     var viewMode by rememberSaveable { mutableStateOf(initialViewMode) }
     val baseMonth = remember { YearMonth.from(state.today) }
     val pagerState = rememberPagerState(initialPage = 1200, pageCount = { 2400 })
-    val pagerMonth = remember(pagerState.currentPage) { baseMonth.plusMonths((pagerState.currentPage - 1200).toLong()) }
     var currentMonth by rememberSaveable { mutableStateOf(YearMonth.from(state.today)) }
-    LaunchedEffect(pagerState.currentPage) {
-        currentMonth = pagerMonth
+    LaunchedEffect(pagerState.settledPage) {
+        currentMonth = baseMonth.plusMonths((pagerState.settledPage - 1200).toLong())
     }
     var selectedDate by rememberSaveable { mutableStateOf(state.today) }
     var showMonthPicker by remember { mutableStateOf(false) }
@@ -381,18 +380,18 @@ fun JournalScreen(
         }
 
         if (viewMode == JournalViewMode.CALENDAR) {
-            item {
+            item(key = "calendar_nav") {
                 MonthNavigationBar(
                     currentMonth = currentMonth,
                     isCurrentMonthToday = currentMonth == YearMonth.from(state.today),
                     onPreviousMonth = {
                         coroutineScope.launch {
-                            pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                            pagerState.animateScrollToPage(pagerState.targetPage - 1)
                         }
                     },
                     onNextMonth = {
                         coroutineScope.launch {
-                            pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                            pagerState.animateScrollToPage(pagerState.targetPage + 1)
                         }
                     },
                     onJumpToToday = {
@@ -407,30 +406,11 @@ fun JournalScreen(
                 )
             }
 
-            if (calendarProjection.recordedPeriodDaysCount > 0) {
-                item {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
-                    ) {
-                        Text(
-                            text = pluralStringResource(
-                                R.plurals.calendar_month_summary_period_days,
-                                calendarProjection.recordedPeriodDaysCount,
-                                calendarProjection.recordedPeriodDaysCount
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = LutealSpacing.sm, vertical = LutealSpacing.xs)
-                        )
-                    }
-                }
-            }
-
-            item {
+            item(key = "calendar_pager") {
                 HorizontalPager(
                     state = pagerState,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top
                 ) { page ->
                     val pageMonth = baseMonth.plusMonths((page - 1200).toLong())
                     val pageProjection = remember(pageMonth, state.today, state.cycles, state.entries, state.biomarkers, state.estimateResult, locale, pillConfig) {
@@ -445,30 +425,52 @@ fun JournalScreen(
                             pillRegimenConfig = pillConfig
                         )
                     }
-                    MonthCalendarGrid(
-                        projection = pageProjection,
-                        selectedDate = selectedDate,
-                        onSelectDate = { date ->
-                            selectedDate = date
-                            val targetMonth = YearMonth.from(date)
-                            if (targetMonth != pageMonth) {
-                                val targetPage = 1200 + ChronoUnit.MONTHS.between(baseMonth, targetMonth).toInt()
-                                coroutineScope.launch {
-                                    pagerState.animateScrollToPage(targetPage)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)
+                    ) {
+                        MonthCalendarGrid(
+                            projection = pageProjection,
+                            selectedDate = selectedDate,
+                            onSelectDate = { date ->
+                                selectedDate = date
+                                val targetMonth = YearMonth.from(date)
+                                if (targetMonth != pageMonth) {
+                                    val targetPage = 1200 + ChronoUnit.MONTHS.between(baseMonth, targetMonth).toInt()
+                                    coroutineScope.launch {
+                                        pagerState.animateScrollToPage(targetPage)
+                                    }
                                 }
                             }
+                        )
+                        if (pageProjection.recordedPeriodDaysCount > 0) {
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                            ) {
+                                Text(
+                                    text = pluralStringResource(
+                                        R.plurals.calendar_month_summary_period_days,
+                                        pageProjection.recordedPeriodDaysCount,
+                                        pageProjection.recordedPeriodDaysCount
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = LutealSpacing.sm, vertical = LutealSpacing.xs)
+                                )
+                            }
                         }
-                    )
+                    }
                 }
             }
 
-            item {
+            item(key = "calendar_legend") {
                 CalendarLegendCard(showPillLegend = calendarProjection.isPillRegimenEnabled)
             }
 
             val cycleStart = state.cycles.firstOrNull { it.startDate == selectedDate }
             val selectedCycle = state.cycles.firstOrNull { it.startDate <= selectedDate && (it.endDate == null || it.endDate >= selectedDate) }
-            item {
+            item(key = "calendar_selected_day") {
                 SelectedDayInspectionCard(
                     date = selectedDate,
                     entry = entriesByDate[selectedDate],
