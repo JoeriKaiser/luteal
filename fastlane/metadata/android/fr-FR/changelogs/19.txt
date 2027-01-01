@@ -1,0 +1,4 @@
+- Synchronisation auto : synchronise à l'ouverture, après vos modifications et toutes les 12 h si activée.
+- Duo amélioré : mode partenaire dédié, configuration guidée sur place et option pour masquer l'onglet Duo.
+- Réglages allégés : les notices vie privée et synchronisation sont repliables.
+- Correction du balayage du calendrier entre les mois avec ou sans jours de règles enregistrés.

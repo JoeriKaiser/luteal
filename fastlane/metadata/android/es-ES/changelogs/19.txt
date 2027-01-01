@@ -1,0 +1,4 @@
+- Sincronización automática: al abrir la app, tras cambios locales y cada 12 h cuando está activada.
+- Mejoras en Duo: modo pareja dedicado, configuración guiada y opción para ocultar la pestaña Duo.
+- Ajustes más limpios: los avisos de privacidad y sincronización ahora son desplegables.
+- Corregido el deslizamiento del calendario entre meses con y sin días de regla registrados.

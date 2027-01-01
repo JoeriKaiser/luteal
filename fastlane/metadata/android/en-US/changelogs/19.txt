@@ -1,0 +1,4 @@
+- Automatic online sync: syncs on app open, after local edits, and every 12 hours when enabled.
+- Duo improvements: dedicated partner mode, guided in-place setup, and an option to hide the Duo tab.
+- Cleaner Settings: data, privacy, and sync notices now sit behind collapsible rows.
+- Fixed a calendar swipe glitch when moving between months with and without logged period days.
