@@ -1,0 +1,2 @@
+- Fixed a crash when confirming the disable-lock or change-PIN dialog with an empty PIN field.
+- Fixed the backspace key on the App Lock screen not removing the last entered digit.

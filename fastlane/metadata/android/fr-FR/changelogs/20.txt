@@ -1,0 +1,2 @@
+- Correction d'un plantage lors de la validation avec un code PIN vide pour désactiver ou modifier le verrouillage.
+- Correction de la touche retour arrière sur l'écran de verrouillage qui n'effaçait pas le dernier chiffre saisi.

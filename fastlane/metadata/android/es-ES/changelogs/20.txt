@@ -1,0 +1,2 @@
+- Corregido un cierre al confirmar con el campo PIN vacío al desactivar o cambiar el bloqueo.
+- Corregida la tecla de retroceso en la pantalla de bloqueo, que no borraba el último dígito introducido.
