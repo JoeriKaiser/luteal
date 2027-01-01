@@ -42,6 +42,7 @@ class PinCryptoManager @Inject constructor(
     }
 
     suspend fun setPin(pin: String) = withContext(Dispatchers.Default) {
+        require(pin.isNotEmpty()) { "PIN must not be empty" }
         val saltBytes = ByteArray(SALT_LENGTH_BYTES)
         secureRandom.nextBytes(saltBytes)
 
@@ -56,6 +57,7 @@ class PinCryptoManager @Inject constructor(
     }
 
     suspend fun verifyPin(pin: String): Boolean = withContext(Dispatchers.Default) {
+        if (pin.isEmpty()) return@withContext false
         val saltB64 = secretStore.get(KEY_PIN_SALT) ?: return@withContext false
         val storedHashB64 = secretStore.get(KEY_PIN_HASH) ?: return@withContext false
 

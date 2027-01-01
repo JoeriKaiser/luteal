@@ -1213,6 +1213,10 @@ private fun ChangePinDialog(
             enabled = !verifying,
             onClick = {
                 if (verifying) return@TextButton
+                if (currentPin.isEmpty()) {
+                    error = currentPinError
+                    return@TextButton
+                }
                 verifying = true
                 scope.launch {
                     val currentOk = onVerifyCurrent(currentPin)
@@ -1291,6 +1295,10 @@ private fun DisableLockDialog(
                 enabled = !verifying,
                 onClick = {
                     if (verifying) return@TextButton
+                    if (pin.isEmpty()) {
+                        error = disableLockError
+                        return@TextButton
+                    }
                     verifying = true
                     scope.launch {
                         val success = onConfirm(pin)

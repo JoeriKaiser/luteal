@@ -64,4 +64,38 @@ class PinCryptoManagerTest {
     fun pinLengthIsAbsentUntilConfigured() = runTest {
         assertNull(pinCryptoManager.pinLength())
     }
+
+    @Test
+    fun verifyEmptyPinReturnsFalseWithoutTouchingSecretStoreOrPbkdf2() = runTest {
+        val failingStore = object : PinSecretStore {
+            override fun get(key: String): String? {
+                throw AssertionError("SecretStore must not be accessed for empty PIN")
+            }
+
+            override fun put(key: String, value: String) {
+                throw AssertionError("SecretStore must not be written for empty PIN")
+            }
+
+            override fun clear() {
+                throw AssertionError("SecretStore must not be cleared for empty PIN")
+            }
+        }
+        val strictManager = PinCryptoManager(failingStore)
+        assertFalse(strictManager.verifyPin(""))
+
+        pinCryptoManager.setPin("1234")
+        assertFalse(pinCryptoManager.verifyPin(""))
+    }
+
+    @Test
+    fun setEmptyPinThrowsIllegalArgumentException() = runTest {
+        var threw = false
+        try {
+            pinCryptoManager.setPin("")
+        } catch (expected: IllegalArgumentException) {
+            threw = true
+        }
+        assertTrue(threw)
+        assertFalse(pinCryptoManager.hasPinConfigured())
+    }
 }
