@@ -194,6 +194,7 @@ fun AppLockScreen(
     fun onBackspacePress() {
         if (isLockedOut || enteredPin.isEmpty()) return
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        enteredPin = enteredPin.dropLast(1)
         incorrectAttemptsRemaining = null
     }
 
